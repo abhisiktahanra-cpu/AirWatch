@@ -1,0 +1,2153 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>AirWatch Pro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;900&family=Share+Tech+Mono&family=Exo+2:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600;700&family=Syne:wght@700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ═══════════════════════════════════════════════════════════
+   AIRWATCH PRO — FIXED v3.1
+   Fixes: Chart.js horizontalBar, single/continuous scan, 
+          dark mode charts, mobile layout, API key security,
+          Nominatim User-Agent, scan history persistence,
+          map marker color, keyboard shortcut, loading states
+═══════════════════════════════════════════════════════════ */
+:root {
+  --bg-base:       #f0f2f5;
+  --bg-panel:      rgba(255,255,255,0.72);
+  --bg-card:       rgba(255,255,255,0.60);
+  --bg-card-h:     rgba(255,255,255,0.85);
+  --bg-modal:      rgba(255,255,255,0.97);
+  --border:        rgba(180,190,210,0.45);
+  --border-glow:   rgba(100,160,80,0.40);
+  --shadow-sm:     0 2px 12px rgba(80,100,130,0.10);
+  --shadow-md:     0 6px 28px rgba(60,80,110,0.14);
+  --shadow-lg:     0 12px 48px rgba(40,60,100,0.16);
+  --g1: #16a34a; --g2: #22c55e; --g3: #4ade80;
+  --o1: #ea580c; --o2: #f97316; --o3: #fb923c;
+  --gold: #f59e0b;
+  --green: #22c55e; --green-dim: rgba(34,197,94,0.12);
+  --amber: #f97316; --amber-dim: rgba(249,115,22,0.12);
+  --red: #ef4444; --red-dim: rgba(239,68,68,0.10);
+  --blue: #3b82f6; --blue-dim: rgba(59,130,246,0.12);
+  --orange: #fb923c;
+  --cyan: #22c55e; --cyan-dim: rgba(34,197,94,0.12);
+  --violet: #f97316; --violet-dim: rgba(249,115,22,0.12);
+  --indigo: #16a34a; --pink: #ea580c;
+  --text: #1a2030; --text-sec: #5a6580; --text-dim: #a0aab8;
+  --term-bg: rgba(10,20,15,0.88);
+  --term-text: rgba(200,240,210,0.9);
+  --input-bg: rgba(255,255,255,0.9);
+  --input-border: rgba(34,197,94,0.35);
+  --modal-overlay: rgba(0,0,0,0.35);
+  --fd: 'Orbitron', monospace;
+  --fm: 'DM Mono', monospace;
+  --fb: 'Space Grotesk', sans-serif;
+  --fc: 'Syne', sans-serif;
+  --fv: 'DM Mono', monospace;
+  --r: 14px; --r-sm: 9px; --r-lg: 20px;
+}
+[data-theme="dark"] {
+  --bg-base:    #0c111a;
+  --bg-panel:   rgba(18,26,38,0.92);
+  --bg-card:    rgba(22,32,46,0.85);
+  --bg-card-h:  rgba(28,40,56,0.98);
+  --bg-modal:   rgba(18,26,38,0.99);
+  --border:     rgba(40,65,95,0.55);
+  --shadow-sm:  0 2px 12px rgba(0,0,0,0.35);
+  --shadow-md:  0 6px 28px rgba(0,0,0,0.45);
+  --shadow-lg:  0 12px 48px rgba(0,0,0,0.55);
+  --text:       #e2eaf5;
+  --text-sec:   #8a9ab8;
+  --text-dim:   #4a5a78;
+  --input-bg:   rgba(22,32,46,0.90);
+  --input-border: rgba(34,197,94,0.30);
+  --modal-overlay: rgba(0,0,0,0.65);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{
+  height:100%;color:var(--text);font-family:var(--fb);
+  overflow:hidden;transition:background .4s,color .4s;
+  background:linear-gradient(160deg,var(--bg-base) 0%,color-mix(in srgb,var(--bg-base) 90%,#e0e8ff) 50%,color-mix(in srgb,var(--bg-base) 80%,#c8d8e8) 100%);
+}
+[data-theme="dark"] body{
+  background:linear-gradient(160deg,#0c111a 0%,#0f1825 50%,#121e30 100%);
+}
+body::before{
+  content:'';position:fixed;inset:0;
+  background:
+    radial-gradient(ellipse at 5%  0%,  rgba(34,197,94,0.10)  0%,transparent 40%),
+    radial-gradient(ellipse at 95% 100%,rgba(249,115,22,0.10) 0%,transparent 40%),
+    radial-gradient(ellipse at 80% 5%,  rgba(251,146,60,0.07) 0%,transparent 35%),
+    radial-gradient(ellipse at 20% 95%, rgba(22,163,74,0.07)  0%,transparent 35%);
+  pointer-events:none;z-index:9998;
+}
+
+/* ── MODAL ── */
+.modal-overlay{
+  position:fixed;inset:0;z-index:10000;
+  background:var(--modal-overlay);
+  backdrop-filter:blur(6px);
+  display:flex;align-items:center;justify-content:center;
+  opacity:0;pointer-events:none;transition:opacity .3s;
+}
+.modal-overlay.open{opacity:1;pointer-events:all}
+.modal-box{
+  background:var(--bg-modal);
+  border:1px solid rgba(34,197,94,0.25);
+  border-radius:var(--r-lg);padding:28px 32px;
+  width:min(520px,94vw);
+  box-shadow:0 24px 80px rgba(0,0,0,0.25);
+  transform:translateY(16px);transition:transform .3s;
+}
+.modal-overlay.open .modal-box{transform:translateY(0)}
+.modal-title{
+  font-family:var(--fd);font-size:12px;font-weight:900;letter-spacing:3px;
+  background:linear-gradient(90deg,var(--g1),var(--o1));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  margin-bottom:20px;display:flex;align-items:center;gap:10px;
+}
+.modal-title::before{content:'⬡';font-size:16px;
+  background:linear-gradient(135deg,var(--g1),var(--o2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+}
+.modal-section{margin-bottom:18px}
+.modal-label{
+  font-family:var(--fc);font-size:10px;font-weight:700;letter-spacing:2px;
+  text-transform:uppercase;color:var(--text-sec);margin-bottom:7px;display:block;
+}
+.modal-input{
+  width:100%;background:var(--input-bg);border:1.5px solid var(--input-border);
+  border-radius:var(--r-sm);padding:10px 14px;
+  font-family:var(--fm);font-size:11px;color:var(--text);
+  outline:none;transition:border-color .25s,box-shadow .25s;
+}
+.modal-input:focus{border-color:var(--g2);box-shadow:0 0 0 3px rgba(34,197,94,0.15)}
+.modal-hint{font-family:var(--fm);font-size:9px;color:var(--text-dim);margin-top:5px;line-height:1.6}
+.modal-hint a{color:var(--g2);text-decoration:none}
+.modal-footer{display:flex;gap:10px;margin-top:22px}
+.modal-btn{
+  flex:1;padding:11px;border:none;border-radius:var(--r-sm);cursor:pointer;
+  font-family:var(--fc);font-size:10px;font-weight:800;letter-spacing:2px;transition:all .25s;
+}
+.modal-btn.primary{
+  background:linear-gradient(135deg,var(--g1),var(--g2),var(--o2),var(--o1));
+  color:#fff;box-shadow:0 4px 18px rgba(34,197,94,0.30);
+}
+.modal-btn.primary:hover{transform:translateY(-1px);box-shadow:0 6px 24px rgba(34,197,94,0.40)}
+.modal-btn.secondary{
+  background:var(--bg-card);border:1.5px solid var(--border);color:var(--text-sec);
+}
+.modal-btn.secondary:hover{border-color:var(--g2);color:var(--g1)}
+.modal-divider{height:1px;background:linear-gradient(90deg,transparent,var(--border),transparent);margin:16px 0}
+.modal-status{
+  font-family:var(--fm);font-size:9px;text-align:center;padding:6px 12px;
+  border-radius:20px;margin-top:10px;display:none;
+}
+.modal-status.ok{background:var(--green-dim);color:var(--g1);border:1px solid rgba(34,197,94,0.30);display:block}
+.modal-status.err{background:var(--red-dim);color:var(--red);border:1px solid rgba(239,68,68,0.30);display:block}
+
+/* ── SECURITY WARNING BANNER ── */
+.sec-warn{
+  font-family:var(--fm);font-size:9px;color:var(--o2);
+  background:var(--amber-dim);border:1px solid rgba(249,115,22,0.25);
+  border-radius:6px;padding:6px 10px;margin-top:6px;line-height:1.5;
+}
+
+/* ── HEADER ── */
+#hdr{
+  height:58px;
+  background:linear-gradient(135deg,rgba(255,255,255,0.92) 0%,rgba(240,245,250,0.95) 100%);
+  border-bottom:1px solid rgba(180,200,190,0.5);
+  display:flex;align-items:center;padding:0 18px;gap:12px;
+  position:relative;z-index:100;flex-shrink:0;
+  backdrop-filter:blur(20px) saturate(1.4);
+  box-shadow:0 2px 20px rgba(80,120,80,0.08);
+  transition:background .4s,border-color .4s;
+}
+[data-theme="dark"] #hdr{
+  background:linear-gradient(135deg,rgba(18,26,38,0.97) 0%,rgba(14,20,30,0.99) 100%);
+  border-bottom-color:rgba(34,197,94,0.15);
+}
+#hdr::after{
+  content:'';position:absolute;bottom:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--g2),var(--o2),var(--gold),transparent);
+  opacity:0.7;
+}
+.logo{
+  width:34px;height:34px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;position:relative;flex-shrink:0;
+  background:linear-gradient(135deg,var(--g1),var(--g2));
+  box-shadow:0 0 0 3px rgba(34,197,94,0.20),0 4px 14px rgba(22,163,74,0.35);
+}
+.logo-inner{width:10px;height:10px;background:#fff;border-radius:50%;box-shadow:0 0 8px rgba(255,255,255,0.9)}
+.logo-ring{position:absolute;inset:-5px;border:1.5px solid rgba(34,197,94,0.5);border-radius:50%;animation:pring 2.2s ease-out infinite}
+@keyframes pring{0%{transform:scale(1);opacity:.6}100%{transform:scale(1.7);opacity:0}}
+.logo-text{
+  font-family:var(--fd);font-size:14px;font-weight:900;letter-spacing:3px;
+  background:linear-gradient(90deg,var(--g1),var(--o1));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+}
+.logo-sub{font-family:var(--fm);font-size:9px;color:var(--text-sec);letter-spacing:2px;margin-top:1px}
+.logo-badge-pro{
+  font-family:var(--fc);font-size:7px;font-weight:800;letter-spacing:1.5px;
+  background:linear-gradient(90deg,var(--o1),var(--gold));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  border:1px solid rgba(234,88,12,0.4);border-radius:3px;padding:1px 4px;margin-left:4px;
+}
+#loc-search-wrap{
+  display:flex;align-items:center;gap:6px;flex:1;max-width:280px;
+  background:var(--bg-card);border:1.5px solid var(--border);
+  border-radius:20px;padding:0 12px;
+  transition:border-color .25s,box-shadow .25s;
+  position:relative;
+}
+#loc-search-wrap:focus-within{border-color:var(--g2);box-shadow:0 0 0 3px rgba(34,197,94,0.12)}
+#loc-search-icon{font-size:12px;opacity:0.5;flex-shrink:0}
+#loc-search{
+  flex:1;background:transparent;border:none;outline:none;
+  font-family:var(--fm);font-size:10px;color:var(--text);padding:7px 0;
+  letter-spacing:0.5px;
+}
+#loc-search::placeholder{color:var(--text-dim)}
+#loc-search-btn{
+  background:none;border:none;cursor:pointer;padding:2px 4px;
+  color:var(--g1);font-size:11px;transition:transform .2s;
+}
+#loc-search-btn:hover{transform:scale(1.2)}
+
+/* FIX: Loading spinner for search */
+#loc-search-spinner{
+  display:none;width:12px;height:12px;border-radius:50%;
+  border:1.5px solid rgba(34,197,94,0.2);border-top-color:var(--g2);
+  animation:spinr .7s linear infinite;flex-shrink:0;
+}
+#loc-search-spinner.active{display:block}
+
+#loc-search-results{
+  position:absolute;top:38px;left:0;right:0;z-index:9000;
+  background:var(--bg-modal);border:1px solid var(--border);border-radius:var(--r-sm);
+  box-shadow:var(--shadow-md);overflow:hidden;display:none;
+}
+.loc-result{
+  padding:9px 14px;font-family:var(--fm);font-size:10px;color:var(--text-sec);
+  cursor:pointer;border-bottom:1px solid var(--border);transition:background .15s;
+}
+.loc-result:last-child{border-bottom:none}
+.loc-result:hover{background:var(--green-dim);color:var(--g1)}
+.loc-result strong{color:var(--text);font-weight:600}
+.hdr-sep{flex:1}
+#ts{font-family:var(--fm);font-size:10px;color:var(--text-dim);white-space:nowrap}
+
+/* FIX: Keyboard shortcut hint in header */
+#kb-hint{
+  font-family:var(--fm);font-size:9px;color:var(--text-dim);
+  border:1px solid var(--border);border-radius:4px;padding:2px 6px;
+  letter-spacing:1px;white-space:nowrap;
+}
+
+.hdr-icon-btn{
+  width:32px;height:32px;border:1.5px solid var(--border);border-radius:var(--r-sm);
+  background:var(--bg-card);display:flex;align-items:center;justify-content:center;
+  cursor:pointer;font-size:14px;transition:all .25s;flex-shrink:0;
+}
+.hdr-icon-btn:hover{border-color:var(--g2);background:var(--green-dim);transform:translateY(-1px)}
+.hdr-icon-btn.active{border-color:var(--g2);background:var(--green-dim);color:var(--g1)}
+.hdr-icon-btn.alert-active{border-color:var(--o2);background:var(--amber-dim);animation:blink .8s ease-in-out infinite}
+/* FIX: Once dismissed, gear stops blinking */
+.hdr-icon-btn.dismissed{animation:none!important;border-color:var(--border);background:var(--bg-card);}
+
+#sbadge{
+  font-family:var(--fm);font-size:10px;padding:5px 14px;
+  border:1.5px solid var(--g2);color:var(--g1);
+  background:linear-gradient(135deg,rgba(34,197,94,0.10),rgba(74,222,128,0.06));
+  letter-spacing:2px;transition:all .3s;border-radius:20px;
+  box-shadow:0 2px 8px rgba(34,197,94,0.12);white-space:nowrap;
+}
+#sbadge.analyzing{border-color:var(--o2);color:var(--o1);background:var(--amber-dim);animation:blink .8s ease-in-out infinite}
+#sbadge.alert{border-color:var(--red);color:var(--red);background:var(--red-dim)}
+#sbadge.monitor{border-color:var(--gold);color:var(--gold);background:rgba(245,158,11,0.10)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ── LAYOUT ── */
+#main{
+  display:grid;
+  grid-template-columns:1fr 390px;
+  grid-template-rows:calc((100vh - 58px)*0.50) calc((100vh - 58px)*0.50);
+  height:calc(100vh - 58px);
+  overflow:hidden;padding:10px;gap:10px;background:transparent;
+}
+
+/* ── MAP PANEL ── */
+#map-panel{
+  position:relative;grid-column:1;grid-row:1;overflow:hidden;
+  border-radius:var(--r-lg);
+  border:1px solid rgba(34,197,94,0.22);
+  box-shadow:var(--shadow-lg),inset 0 1px 0 rgba(255,255,255,0.8);
+}
+#map{width:100%;height:100%;border-radius:var(--r-lg)}
+.leaflet-container{background:#e8ecf0}
+[data-theme="dark"] .leaflet-container{background:#1a2232}
+.leaflet-control-attribution{display:none}
+.leaflet-control-zoom a{
+  background:rgba(255,255,255,0.92)!important;color:var(--g1)!important;
+  border:1px solid rgba(34,197,94,0.25)!important;border-radius:var(--r-sm)!important;
+}
+[data-theme="dark"] .leaflet-control-zoom a{background:rgba(18,26,38,0.95)!important;color:var(--g2)!important}
+.leaflet-control-zoom{border-radius:var(--r-sm)!important;overflow:hidden;border:1px solid rgba(34,197,94,0.20)!important}
+#mhint{
+  position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:500;
+  background:rgba(255,255,255,0.88);
+  border:1px solid rgba(34,197,94,0.30);border-radius:20px;padding:7px 18px;
+  font-family:var(--fm);font-size:11px;color:var(--text-sec);letter-spacing:1px;
+  pointer-events:none;transition:opacity .5s;backdrop-filter:blur(12px);
+  box-shadow:0 4px 16px rgba(34,197,94,0.12);
+}
+[data-theme="dark"] #mhint{background:rgba(18,26,38,0.90)}
+#zinfo{
+  position:absolute;top:14px;left:14px;z-index:500;
+  background:rgba(255,255,255,0.90);
+  border:1px solid rgba(180,200,190,0.50);border-left:3px solid var(--g2);
+  border-radius:var(--r-sm);padding:9px 13px;
+  font-family:var(--fm);font-size:10px;color:var(--text-sec);line-height:1.9;
+  display:none;backdrop-filter:blur(12px);box-shadow:var(--shadow-sm);
+}
+[data-theme="dark"] #zinfo{background:rgba(18,26,38,0.92)}
+#zinfo span{color:var(--g1);font-weight:600}
+#windi{
+  position:absolute;top:14px;right:14px;z-index:500;
+  background:rgba(255,255,255,0.90);border:1px solid rgba(180,200,190,0.50);
+  border-radius:var(--r-sm);padding:9px 12px;display:none;align-items:center;gap:10px;
+  font-family:var(--fm);font-size:10px;color:var(--text-sec);
+  backdrop-filter:blur(12px);box-shadow:var(--shadow-sm);
+}
+[data-theme="dark"] #windi{background:rgba(18,26,38,0.92)}
+#windi span{color:var(--o1);font-weight:600}
+#mleg{
+  position:absolute;bottom:16px;right:14px;z-index:500;
+  background:rgba(255,255,255,0.90);border:1px solid rgba(180,200,190,0.50);
+  border-radius:var(--r-sm);padding:7px 11px;
+  font-family:var(--fm);font-size:9px;color:var(--text-sec);line-height:2.1;
+  backdrop-filter:blur(12px);box-shadow:var(--shadow-sm);
+}
+[data-theme="dark"] #mleg{background:rgba(18,26,38,0.92)}
+.ldot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:middle}
+
+/* ── SIDE PANEL ── */
+#side-panel{
+  grid-column:2;grid-row:1;display:flex;flex-direction:column;
+  background:linear-gradient(160deg,rgba(255,255,255,0.78) 0%,rgba(245,248,252,0.88) 100%);
+  border:1px solid rgba(180,200,190,0.50);
+  border-radius:var(--r-lg);overflow:hidden;
+  box-shadow:var(--shadow-lg),inset 0 1px 0 rgba(255,255,255,0.9);
+  backdrop-filter:blur(18px) saturate(1.3);
+  transition:background .4s,border-color .4s;
+}
+[data-theme="dark"] #side-panel{
+  background:linear-gradient(160deg,rgba(18,26,38,0.92) 0%,rgba(14,20,30,0.96) 100%);
+  border-color:rgba(34,197,94,0.18);
+}
+#side-scroll{overflow-y:auto;overflow-x:hidden;padding:12px;display:flex;flex-direction:column;gap:10px;flex-shrink:0}
+#side-scroll::-webkit-scrollbar{width:4px}
+#side-scroll::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--g2),var(--o2));border-radius:2px}
+
+/* ── BOTTOM PANEL ── */
+#bottom-panel{grid-column:1/3;grid-row:2;display:grid;grid-template-columns:1fr 1fr;gap:10px;overflow:hidden}
+#readings-col{
+  overflow-y:auto;overflow-x:hidden;padding:12px;display:flex;flex-direction:column;gap:9px;
+  background:linear-gradient(155deg,rgba(255,255,255,0.78) 0%,rgba(245,248,252,0.88) 100%);
+  border:1px solid rgba(180,200,190,0.50);border-radius:var(--r-lg);
+  box-shadow:var(--shadow-md),inset 0 1px 0 rgba(255,255,255,0.9);
+  backdrop-filter:blur(16px) saturate(1.2);transition:background .4s,border-color .4s;
+}
+[data-theme="dark"] #readings-col{
+  background:linear-gradient(155deg,rgba(18,26,38,0.92) 0%,rgba(14,20,30,0.96) 100%);
+  border-color:rgba(40,65,95,0.55);
+}
+#readings-col::-webkit-scrollbar{width:4px}
+#readings-col::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--g2),var(--o2));border-radius:2px}
+#charts-col{
+  overflow-y:auto;overflow-x:hidden;padding:12px;display:flex;flex-direction:column;gap:9px;
+  background:linear-gradient(155deg,rgba(255,255,255,0.78) 0%,rgba(245,248,252,0.88) 100%);
+  border:1px solid rgba(180,200,190,0.50);border-radius:var(--r-lg);
+  box-shadow:var(--shadow-md),inset 0 1px 0 rgba(255,255,255,0.9);
+  backdrop-filter:blur(16px) saturate(1.2);transition:background .4s,border-color .4s;
+}
+[data-theme="dark"] #charts-col{
+  background:linear-gradient(155deg,rgba(18,26,38,0.92) 0%,rgba(14,20,30,0.96) 100%);
+  border-color:rgba(40,65,95,0.55);
+}
+#charts-col::-webkit-scrollbar{width:4px}
+#charts-col::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--o2),var(--g2));border-radius:2px}
+
+/* ── SHARED ELEMENTS ── */
+.stitle{
+  font-family:var(--fc);font-size:10px;font-weight:800;letter-spacing:4px;
+  text-transform:uppercase;margin-bottom:8px;
+  display:flex;align-items:center;gap:8px;
+  background:linear-gradient(90deg,var(--g1),var(--o1));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+}
+.stitle::after{
+  content:'';flex:1;height:1.5px;
+  background:linear-gradient(90deg,rgba(34,197,94,0.5),rgba(249,115,22,0.3),transparent);
+  border-radius:1px;
+}
+
+/* ── CONTROLS ── */
+#ctrl{
+  background:linear-gradient(135deg,rgba(255,255,255,0.70),rgba(245,250,247,0.80));
+  border:1px solid rgba(34,197,94,0.22);border-radius:var(--r);padding:12px;
+  box-shadow:var(--shadow-sm),inset 0 1px 0 rgba(255,255,255,0.95);
+  transition:background .4s;
+}
+[data-theme="dark"] #ctrl{
+  background:linear-gradient(135deg,rgba(22,32,46,0.80),rgba(18,28,40,0.90));
+  border-color:rgba(34,197,94,0.20);
+}
+.crow{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+.clabel{
+  font-family:var(--fc);font-size:10px;font-weight:700;letter-spacing:2px;
+  background:linear-gradient(90deg,var(--g1),var(--o1));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  white-space:nowrap;min-width:75px;text-transform:uppercase;
+}
+.cslider{
+  flex:1;-webkit-appearance:none;height:4px;outline:none;border-radius:2px;
+  background:linear-gradient(90deg,rgba(34,197,94,0.2),rgba(249,115,22,0.15));
+}
+.cslider::-webkit-slider-thumb{
+  -webkit-appearance:none;width:16px;height:16px;border-radius:50%;cursor:pointer;
+  background:linear-gradient(135deg,var(--g1),var(--o2));
+  box-shadow:0 2px 10px rgba(34,197,94,0.40),0 0 0 3px rgba(34,197,94,0.12);
+}
+.cval{
+  font-family:var(--fv);font-size:11px;font-weight:600;
+  background:linear-gradient(90deg,var(--g1),var(--o1));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  min-width:52px;text-align:right;
+}
+#api-source-indicator{
+  font-family:var(--fm);font-size:9px;padding:3px 10px;border-radius:10px;margin-bottom:8px;
+  letter-spacing:1px;text-align:center;display:none;
+}
+#api-source-indicator.live{
+  background:var(--blue-dim);border:1px solid rgba(59,130,246,0.30);color:var(--blue);display:block;
+}
+#api-source-indicator.sim{
+  background:var(--amber-dim);border:1px solid rgba(249,115,22,0.25);color:var(--o2);display:block;
+}
+
+/* FIX: Two scan buttons — single + continuous */
+.scan-btns{display:flex;gap:7px}
+.scan-btn{
+  flex:1;padding:10px 8px;cursor:pointer;transition:all .28s;
+  position:relative;overflow:hidden;border-radius:var(--r-sm);border:none;
+  color:#fff;font-family:var(--fc);font-size:9px;font-weight:800;letter-spacing:2px;
+}
+#abtn-single{
+  background:linear-gradient(135deg,var(--g1),var(--g2));
+  box-shadow:0 4px 18px rgba(34,197,94,0.30);
+}
+#abtn-single:hover{background:linear-gradient(135deg,var(--g2),var(--g3));transform:translateY(-1px)}
+#abtn-single:disabled{opacity:.40;cursor:not-allowed;transform:none}
+#abtn-continuous{
+  background:linear-gradient(135deg,var(--o1),var(--o2));
+  box-shadow:0 4px 18px rgba(249,115,22,0.25);
+}
+#abtn-continuous:hover{background:linear-gradient(135deg,var(--o2),var(--o3));transform:translateY(-1px)}
+#abtn-continuous.stop-mode{
+  background:linear-gradient(135deg,#dc2626,#ef4444)!important;
+  box-shadow:0 4px 18px rgba(239,68,68,0.35)!important;
+}
+.scan-btn::before{
+  content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,0.28),transparent);
+  transition:left .5s;
+}
+.scan-btn:hover::before{left:100%}
+
+/* FIX: Keyboard shortcut badge */
+.kb-badge{
+  font-family:var(--fm);font-size:7px;display:block;opacity:0.6;
+  letter-spacing:0.5px;margin-top:2px;
+}
+
+/* ── SEVERITY BANNER ── */
+#sevbanner{
+  display:none;padding:9px 14px;border:1.5px solid;border-radius:var(--r-sm);
+  font-family:var(--fc);font-size:11px;font-weight:800;letter-spacing:3px;text-align:center;
+}
+
+/* ── POLLUTANT CARDS ── */
+#pgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
+.pc{
+  background:rgba(255,255,255,0.65);border:1px solid rgba(180,200,190,0.45);
+  border-radius:var(--r-sm);padding:10px 11px;
+  position:relative;overflow:hidden;transition:all .25s;
+  box-shadow:var(--shadow-sm);backdrop-filter:blur(8px);
+}
+[data-theme="dark"] .pc{background:rgba(22,32,46,0.70);border-color:rgba(40,65,95,0.50)}
+.pc:hover{
+  background:rgba(255,255,255,0.90);border-color:rgba(34,197,94,0.40);
+  transform:translateY(-2px);box-shadow:0 8px 28px rgba(34,197,94,0.14);
+}
+[data-theme="dark"] .pc:hover{background:rgba(28,40,56,0.95)}
+.pc::before{content:'';position:absolute;top:0;left:0;width:4px;height:100%;border-radius:4px 0 0 4px}
+.pc.safe::before{background:linear-gradient(180deg,var(--g1),var(--g3))}
+.pc.moderate::before{background:linear-gradient(180deg,var(--o1),var(--gold))}
+.pc.danger::before{background:linear-gradient(180deg,var(--red),#fca5a5)}
+.pc.safe::after{content:'';position:absolute;top:0;right:0;width:40px;height:40px;border-radius:0 var(--r-sm) 0 40px;background:linear-gradient(225deg,rgba(34,197,94,0.12),transparent)}
+.pc.moderate::after{content:'';position:absolute;top:0;right:0;width:40px;height:40px;border-radius:0 var(--r-sm) 0 40px;background:linear-gradient(225deg,rgba(249,115,22,0.12),transparent)}
+.pc.danger::after{content:'';position:absolute;top:0;right:0;width:40px;height:40px;border-radius:0 var(--r-sm) 0 40px;background:linear-gradient(225deg,rgba(239,68,68,0.10),transparent)}
+.pn{font-family:var(--fc);font-size:9px;font-weight:700;letter-spacing:2px;color:var(--text-sec);text-transform:uppercase;margin-bottom:4px}
+.pv{font-family:var(--fv);font-size:17px;font-weight:600;line-height:1;margin-bottom:2px}
+.pc.safe .pv{background:linear-gradient(90deg,var(--g1),var(--g2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.pc.moderate .pv{background:linear-gradient(90deg,var(--o1),var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.pc.danger .pv{color:var(--red)}
+.pu{font-family:var(--fv);font-size:8px;color:var(--text-dim);letter-spacing:1px}
+.pt{position:absolute;top:6px;right:8px;font-size:13px}
+.pt.up{color:var(--red)}.pt.down{color:var(--g1)}.pt.stable{color:var(--text-dim)}
+.pbar{margin-top:6px;height:4px;background:rgba(180,200,190,0.25);border-radius:2px;overflow:hidden}
+.pbf{height:100%;border-radius:2px;transition:width .8s ease}
+.pc.safe .pbf{background:linear-gradient(90deg,var(--g1),var(--g3))}
+.pc.moderate .pbf{background:linear-gradient(90deg,var(--o1),var(--gold))}
+.pc.danger .pbf{background:linear-gradient(90deg,var(--red),#fca5a5)}
+.paqi{font-family:var(--fv);font-size:8px;color:var(--text-dim);margin-top:2px}
+
+/* ── CHART TABS ── */
+.ctabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}
+.ctab{
+  font-family:var(--fc);font-size:9px;font-weight:700;letter-spacing:1.5px;padding:5px 12px;
+  border-radius:20px;cursor:pointer;transition:all .22s;border:1.5px solid var(--border);
+  color:var(--text-dim);background:var(--bg-card);text-transform:uppercase;
+}
+.ctab:hover{border-color:var(--g2);color:var(--g1)}
+.ctab.active{
+  background:linear-gradient(135deg,var(--g1),var(--o2));
+  border-color:transparent;color:#fff;
+  box-shadow:0 3px 14px rgba(34,197,94,0.28);
+}
+.cpane{display:none;flex-direction:column;gap:8px}
+.cpane.active{display:flex}
+.chart-wrap{
+  background:var(--bg-card);border:1px solid var(--border);
+  border-radius:var(--r-sm);padding:10px;
+  box-shadow:var(--shadow-sm);position:relative;
+}
+.chart-title{font-family:var(--fc);font-size:9px;font-weight:700;letter-spacing:2px;color:var(--text-sec);text-transform:uppercase;margin-bottom:8px}
+
+/* ── SOURCE CARDS ── */
+.src-card{
+  background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r-sm);
+  padding:9px 11px;display:flex;flex-direction:column;gap:4px;
+  box-shadow:var(--shadow-sm);transition:all .22s;
+}
+.src-card:hover{background:var(--bg-card-h);border-color:rgba(34,197,94,0.30)}
+.src-name{
+  font-family:var(--fc);font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;
+  background:linear-gradient(90deg,var(--g1),var(--o1));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+}
+.src-conf{font-family:var(--fv);font-size:9px;color:var(--text-dim);margin-top:2px}
+.src-bar{height:4px;background:rgba(180,200,190,0.20);border-radius:2px;overflow:hidden;margin-top:5px}
+.src-barf{height:100%;border-radius:2px;background:linear-gradient(90deg,var(--g1),var(--g2),var(--o2),var(--o1));transition:width .8s ease}
+.strategy-badge{font-family:var(--fc);font-size:9px;font-weight:800;padding:4px 10px;border-radius:12px;letter-spacing:1px;border:1.5px solid;text-transform:uppercase}
+.strategy-badge.RAMP_UP{border-color:var(--red);color:var(--red);background:var(--red-dim)}
+.strategy-badge.BURST_HOLD{border-color:var(--o1);color:var(--o1);background:var(--amber-dim)}
+.strategy-badge.DECLINE{border-color:var(--g1);color:var(--g1);background:var(--green-dim)}
+.strategy-badge.STANDBY{border-color:var(--text-dim);color:var(--text-dim);background:transparent}
+
+/* ── AI TERMINAL ── */
+#ai-term{
+  flex:1;min-height:120px;max-height:220px;overflow-y:auto;
+  background:var(--term-bg);border-radius:var(--r-sm);padding:10px 12px;
+  font-family:var(--fm);font-size:10px;line-height:1.7;
+  border:1px solid rgba(34,197,94,0.20);box-shadow:var(--shadow-sm);
+  transition:background .4s;
+}
+[data-theme="dark"] #ai-term{background:rgba(8,14,10,0.95)}
+#ai-term::-webkit-scrollbar{width:3px}
+#ai-term::-webkit-scrollbar-thumb{background:rgba(34,197,94,0.35);border-radius:2px}
+.al{margin-bottom:1px}
+.al.sys{color:rgba(100,180,100,0.55)}.al.prompt{color:var(--g2)}.al.resp{color:rgba(220,240,220,0.9)}.al.warn{color:var(--o2)}.al.err{color:#f87171}.al.ok{color:var(--g3)}.al.ai{color:rgba(180,220,255,0.85)}
+.cur{display:inline-block;width:6px;height:11px;background:var(--g2);animation:cblink 1s step-end infinite;vertical-align:text-bottom;margin-left:1px}
+@keyframes cblink{0%,100%{opacity:1}50%{opacity:0}}
+.spin{display:inline-block;width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(34,197,94,0.25);border-top-color:var(--g2);animation:spinr .7s linear infinite;margin-right:5px;vertical-align:middle;}
+@keyframes spinr{to{transform:rotate(360deg)}}
+
+/* ── SCAN PROGRESS ── */
+#scan-prog-wrap{
+  display:none;padding:9px 11px;
+  background:linear-gradient(135deg,rgba(34,197,94,0.07),rgba(249,115,22,0.05));
+  border:1px solid rgba(34,197,94,0.28);border-radius:var(--r-sm);box-shadow:var(--shadow-sm);
+}
+#scan-countdown{
+  font-family:var(--fd);font-size:14px;font-weight:700;letter-spacing:3px;
+  background:linear-gradient(90deg,var(--g1),var(--o1));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  margin-bottom:5px;
+}
+#scan-pbar-wrap{height:5px;background:rgba(180,200,190,0.22);border-radius:3px;overflow:hidden;margin-bottom:5px;}
+#scan-pbar{height:100%;border-radius:3px;width:0%;background:linear-gradient(90deg,var(--g1),var(--g2),var(--o2),var(--o1));transition:width 1s linear;}
+#scan-meta{display:flex;justify-content:space-between;font-family:var(--fc);font-size:9px;color:var(--text-dim);letter-spacing:1px;}
+#scan-next-lbl{color:var(--o1)}
+
+/* ── ACTIVE NEUTRALIZER PANEL ── */
+#active-neut-panel{
+  display:none;
+  background:linear-gradient(135deg,rgba(22,163,74,0.08),rgba(249,115,22,0.06));
+  border:1.5px solid rgba(34,197,94,0.38);border-left:4px solid var(--g1);
+  border-radius:var(--r-sm);padding:10px 12px;
+  position:relative;overflow:hidden;box-shadow:var(--shadow-sm),0 0 24px rgba(34,197,94,0.09);
+}
+#active-neut-panel::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--g1),var(--g2),var(--o2),var(--o1));opacity:.85;}
+.an-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;}
+.an-label{font-family:var(--fc);font-size:9px;font-weight:800;letter-spacing:2px;color:var(--text-dim);text-transform:uppercase;}
+#an-scan-num{font-family:var(--fv);font-size:9px;color:var(--o1);letter-spacing:1px;}
+#an-agent{font-family:var(--fd);font-size:10px;font-weight:700;letter-spacing:1px;line-height:1.4;background:linear-gradient(90deg,var(--g1),var(--g2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:3px;word-break:break-word;}
+#an-for{font-family:var(--fm);font-size:9px;color:var(--text-sec);margin-bottom:4px;}
+#an-for b{color:var(--o1);}
+#an-formula{font-family:var(--fv);font-size:8.5px;color:var(--g1);letter-spacing:.3px;padding:4px 8px;background:rgba(34,197,94,0.07);border:1px solid rgba(34,197,94,0.20);border-radius:4px;line-height:1.5;word-break:break-word;}
+#an-shift-badge{display:none;margin-top:6px;padding:4px 10px;border-radius:20px;background:rgba(250,204,21,0.12);border:1.5px solid rgba(250,204,21,0.65);font-family:var(--fc);font-size:8px;font-weight:800;letter-spacing:1.5px;color:#f59e0b;text-transform:uppercase;text-align:center;animation:blink .7s ease-in-out infinite;word-break:break-word;}
+#an-pred-row{display:flex;align-items:baseline;gap:4px;margin-bottom:4px;flex-wrap:wrap;}
+#an-pred-label{font-family:var(--fc);font-size:8px;color:var(--text-dim);letter-spacing:1px;text-transform:uppercase}
+#an-pred-val{font-family:var(--fv);font-size:15px;font-weight:700;background:linear-gradient(90deg,var(--o1),var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+#an-pred-unit{font-family:var(--fv);font-size:9px;color:var(--text-sec)}
+#an-pred-trend{font-family:var(--fv);font-size:9px;margin-left:2px}
+
+/* ── COMPARISON TABLE ── */
+#comp-wrap{overflow-x:auto}
+.comp-table{width:100%;border-collapse:collapse;font-family:var(--fm);font-size:9px}
+.comp-table th{
+  font-family:var(--fc);font-size:8px;font-weight:700;letter-spacing:1.5px;
+  text-transform:uppercase;color:var(--text-dim);padding:6px 8px;
+  border-bottom:1px solid var(--border);text-align:left;white-space:nowrap;
+}
+.comp-table td{
+  padding:6px 8px;color:var(--text-sec);border-bottom:1px solid rgba(180,200,190,0.15);
+  white-space:nowrap;
+}
+.comp-table tr:hover td{background:var(--green-dim)}
+.comp-table td.safe{color:var(--g1);font-weight:600}
+.comp-table td.moderate{color:var(--o2);font-weight:600}
+.comp-table td.danger{color:var(--red);font-weight:600}
+.comp-table td.scan-label{color:var(--text);font-weight:700;font-family:var(--fc)}
+
+/* ── EXPORT FAB ── */
+#export-fab{
+  position:fixed;bottom:22px;right:22px;z-index:9999;
+  display:flex;flex-direction:column;align-items:flex-end;gap:8px;
+}
+.fab-main{
+  width:48px;height:48px;border-radius:50%;border:none;cursor:pointer;
+  background:linear-gradient(135deg,var(--g1),var(--g2),var(--o2));
+  color:#fff;font-size:18px;
+  box-shadow:0 4px 20px rgba(34,197,94,0.35);
+  transition:all .3s;display:flex;align-items:center;justify-content:center;
+}
+.fab-main:hover{transform:scale(1.12) rotate(10deg);box-shadow:0 6px 28px rgba(34,197,94,0.45)}
+.fab-options{display:none;flex-direction:column;gap:6px;align-items:flex-end}
+.fab-options.open{display:flex}
+.fab-opt{
+  display:flex;align-items:center;gap:8px;cursor:pointer;
+  background:var(--bg-modal);border:1px solid var(--border);
+  border-radius:20px;padding:7px 14px;
+  font-family:var(--fc);font-size:9px;font-weight:700;letter-spacing:1.5px;
+  color:var(--text-sec);text-transform:uppercase;
+  box-shadow:var(--shadow-sm);transition:all .22s;white-space:nowrap;
+}
+.fab-opt:hover{border-color:var(--g2);color:var(--g1);background:var(--green-dim);transform:translateX(-4px)}
+.fab-opt span{font-size:12px}
+
+/* ── MOBILE RESPONSIVE — FIXED ── */
+@media (max-width: 900px){
+  html,body{overflow:auto}
+  #main{
+    grid-template-columns:1fr;
+    grid-template-rows:45vh auto auto;
+    height:auto;overflow:visible;padding:6px;gap:6px;
+  }
+  #map-panel{grid-column:1;grid-row:1;min-height:45vh;height:45vh}
+  #side-panel{grid-column:1;grid-row:2;height:auto;min-height:auto;max-height:none;overflow:visible}
+  #side-scroll{max-height:none;overflow:visible}
+  /* FIX: Bottom panel stacks on mobile */
+  #bottom-panel{
+    grid-column:1;grid-row:3;
+    grid-template-columns:1fr;
+    height:auto;overflow:visible;
+  }
+  #readings-col,#charts-col{
+    height:auto;max-height:none;overflow:visible;min-height:300px;
+  }
+  #loc-search-wrap{max-width:160px}
+  .logo-sub,.logo-badge-pro{display:none}
+  #ts,#kb-hint{display:none}
+  #pgrid{grid-template-columns:1fr 1fr}
+}
+@media (max-width: 500px){
+  #hdr{padding:0 10px;gap:8px}
+  #pgrid{grid-template-columns:1fr 1fr}
+  #loc-search-wrap{max-width:120px}
+  .scan-btns{flex-direction:column}
+}
+</style>
+</head>
+<body>
+
+<!-- ── SETTINGS MODAL ── -->
+<div class="modal-overlay" id="settings-modal">
+  <div class="modal-box">
+    <div class="modal-title">AIRWATCH PRO — SETTINGS</div>
+
+    <div class="modal-section">
+      <label class="modal-label">🌐 OpenWeatherMap API Key</label>
+      <input class="modal-input" id="owm-key-input" type="password" placeholder="Enter your free OWM API key…" autocomplete="off"/>
+      <p class="modal-hint">
+        Required for live air quality + wind data. Free at
+        <a href="https://openweathermap.org/api/air-pollution" target="_blank">openweathermap.org</a>.
+        Without it, AirWatch uses high-fidelity simulation.
+      </p>
+      <!-- FIX: Security warning -->
+      <div class="sec-warn">⚠ Keys are stored in sessionStorage only — cleared on tab close. Never share your keys publicly.</div>
+    </div>
+
+    <div class="modal-divider"></div>
+
+    <div class="modal-section">
+      <label class="modal-label">🤖 Anthropic API Key</label>
+      <input class="modal-input" id="anthro-key-input" type="password" placeholder="sk-ant-…" autocomplete="off"/>
+      <p class="modal-hint">
+        Powers real AI pollution advisory (Claude). Without it, rule-based analysis is used.
+        Get yours at <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a>.
+      </p>
+    </div>
+
+    <div id="modal-status-msg" class="modal-status"></div>
+
+    <div class="modal-footer">
+      <button class="modal-btn secondary" onclick="closeSettings()">CANCEL</button>
+      <button class="modal-btn primary" onclick="saveSettings()">SAVE &amp; APPLY</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── HEADER ── -->
+<div id="hdr">
+  <div class="logo"><div class="logo-ring"></div><div class="logo-inner"></div></div>
+  <div>
+    <div style="display:flex;align-items:baseline;gap:4px">
+      <div class="logo-text">AIRWATCH</div>
+      <div class="logo-badge-pro">PRO</div>
+    </div>
+    <div class="logo-sub">POLLUTION NEUTRALIZER COMMAND</div>
+  </div>
+
+  <!-- Location search -->
+  <div id="loc-search-wrap">
+    <span id="loc-search-icon">🔍</span>
+    <input id="loc-search" type="text" placeholder="Search location…" autocomplete="off"/>
+    <!-- FIX: Loading spinner -->
+    <div id="loc-search-spinner"></div>
+    <button id="loc-search-btn" title="Search">↵</button>
+    <div id="loc-search-results"></div>
+  </div>
+
+  <div class="hdr-sep"></div>
+  <div id="ts">AWAITING SCAN</div>
+  <!-- FIX: Keyboard shortcut hint -->
+  <div id="kb-hint">Ctrl+↵ Scan</div>
+
+  <button class="hdr-icon-btn" id="theme-btn" title="Toggle dark mode" onclick="toggleDark()">🌙</button>
+  <button class="hdr-icon-btn" id="notif-btn" title="Toggle notifications" onclick="toggleNotifications()">🔔</button>
+  <button class="hdr-icon-btn" id="gear-btn" title="Settings" onclick="openSettings()">⚙️</button>
+
+  <div id="sbadge">STANDBY</div>
+</div>
+
+<!-- ── MAIN GRID ── -->
+<div id="main">
+
+  <!-- MAP PANEL -->
+  <div id="map-panel">
+    <div id="map"></div>
+    <div id="mhint">◈ CLICK MAP TO SELECT ANALYSIS ZONE</div>
+    <div id="zinfo">
+      LAT <span id="zi-lat">—</span> &nbsp; LON <span id="zi-lon">—</span><br/>
+      RADIUS <span id="zi-r">—</span> km &nbsp;│&nbsp; <span id="zi-pts">—</span> SAMPLE PTS<br/>
+      ZONE AQI <span id="zi-aqi">—</span> &nbsp;│&nbsp; WIND <span id="zi-wind">—</span>
+    </div>
+    <div id="windi">
+      <canvas id="warr" width="40" height="40"></canvas>
+      <div>
+        <div style="font-size:9px;letter-spacing:1px">WIND</div>
+        <div><span id="ws">—</span> km/h</div>
+        <div style="font-size:9px;color:var(--text-dim)"><span id="wd">—</span></div>
+      </div>
+    </div>
+    <div id="mleg">
+      <div><span class="ldot" style="background:var(--green)"></span>SAFE</div>
+      <div><span class="ldot" style="background:var(--amber)"></span>MODERATE</div>
+      <div><span class="ldot" style="background:var(--red)"></span>DANGER</div>
+      <div><span class="ldot" style="background:#3b82f6"></span>CENTER</div>
+      <div><span class="ldot" style="background:#fff;opacity:.35"></span>SAMPLE PT</div>
+    </div>
+  </div>
+
+  <!-- SIDE PANEL -->
+  <div id="side-panel">
+    <div id="side-scroll">
+
+      <!-- Zone Config -->
+      <div id="ctrl">
+        <div class="stitle">ZONE CONFIG</div>
+        <div id="api-source-indicator"></div>
+        <div class="crow">
+          <span class="clabel">RADIUS</span>
+          <input type="range" id="rslider" class="cslider" min="0.5" max="10" step="0.5" value="2"/>
+          <span id="rval" class="cval">2.0 km</span>
+        </div>
+        <div class="crow">
+          <span class="clabel">DURATION</span>
+          <input type="range" id="dslider" class="cslider" min="5" max="120" step="5" value="30"/>
+          <span id="dval" class="cval">30 min</span>
+        </div>
+        <div class="crow">
+          <span class="clabel">INTERVAL</span>
+          <input type="range" id="islider" class="cslider" min="1" max="30" step="1" value="5"/>
+          <span id="ival" class="cval">5 min</span>
+        </div>
+        <!-- FIX: Two separate buttons — single scan + continuous scan -->
+        <div class="scan-btns">
+          <button id="abtn-single" class="scan-btn">
+            ⬡ SINGLE SCAN
+            <span class="kb-badge">Ctrl + Enter</span>
+          </button>
+          <button id="abtn-continuous" class="scan-btn">
+            ⟳ AUTO SCAN
+            <span class="kb-badge">Continuous</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scan Progress -->
+      <div id="scan-prog-wrap">
+        <div id="scan-countdown">TIME LEFT: 00:00</div>
+        <div id="scan-pbar-wrap"><div id="scan-pbar"></div></div>
+        <div id="scan-meta">
+          <span id="scan-count-lbl">SCAN #0</span>
+          <span id="scan-next-lbl">NEXT: —</span>
+        </div>
+      </div>
+
+      <!-- Active Neutralizer Panel -->
+      <div id="active-neut-panel">
+        <div class="an-header">
+          <span class="an-label">◈ ACTIVE NEUTRALIZER</span>
+          <span id="an-scan-num"></span>
+        </div>
+        <div id="an-agent">—</div>
+        <div id="an-for">For: <b id="an-pollutant">—</b></div>
+        <div id="an-formula">—</div>
+        <div id="an-pred-row">
+          <span id="an-pred-label">NEXT PRED</span>
+          <span id="an-pred-val">—</span>
+          <span id="an-pred-unit"></span>
+          <span id="an-pred-trend"></span>
+        </div>
+        <div id="an-shift-badge"></div>
+      </div>
+
+      <!-- AI Terminal -->
+      <div>
+        <div class="stitle">AI TERMINAL</div>
+        <div id="ai-term">
+          <div class="al sys">// AIRWATCH PRO v3.1 — INITIALIZED (ALL FIXES APPLIED)</div>
+          <div class="al sys">// Features: Live API · AI Advisory · Dark Mode · Push Alerts · Export</div>
+          <div class="al sys">// Configure API keys via ⚙️ Settings for live data + AI analysis</div>
+          <div class="al sys">// Tip: Ctrl+Enter = Quick single scan</div>
+          <div class="al prompt">▶ awaiting zone selection<span class="cur"></span></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- BOTTOM PANEL -->
+  <div id="bottom-panel">
+
+    <!-- READINGS COL -->
+    <div id="readings-col">
+      <div class="stitle">POLLUTANT READINGS</div>
+      <div id="sevbanner"></div>
+      <div id="pgrid"></div>
+      <div id="src-section" style="display:none">
+        <div class="stitle">DISPERSION SOURCES</div>
+        <div id="src-grid" style="display:flex;flex-direction:column;gap:7px"></div>
+      </div>
+    </div>
+
+    <!-- CHARTS COL -->
+    <div id="charts-col">
+      <div class="ctabs">
+        <div class="ctab active" data-tab="ov">Overview</div>
+        <div class="ctab" data-tab="bd">Breakdown</div>
+        <div class="ctab" data-tab="nt">Neutralizer</div>
+        <div class="ctab" data-tab="cm">Comparison</div>
+      </div>
+
+      <div class="cpane active" id="pane-ov">
+        <div class="chart-wrap">
+          <div class="chart-title">AQI TREND — SCAN HISTORY</div>
+          <canvas id="ov-chart" height="110"></canvas>
+        </div>
+        <div class="chart-wrap">
+          <div class="chart-title">POLLUTANT CONCENTRATION BAR</div>
+          <canvas id="bar-chart" height="100"></canvas>
+        </div>
+      </div>
+
+      <div class="cpane" id="pane-bd">
+        <div class="chart-wrap">
+          <div class="chart-title">AQI SUB-INDEX BREAKDOWN</div>
+          <canvas id="bd-chart" height="120"></canvas>
+        </div>
+        <div class="chart-wrap">
+          <div class="chart-title">POLLUTANT RADAR</div>
+          <canvas id="radar-chart" height="140"></canvas>
+        </div>
+      </div>
+
+      <div class="cpane" id="pane-nt">
+        <div class="chart-wrap">
+          <div class="chart-title">NEUTRALIZER PROJECTION CURVE</div>
+          <canvas id="nt-chart" height="140"></canvas>
+        </div>
+        <div id="nt-src-list" style="display:flex;flex-direction:column;gap:7px"></div>
+      </div>
+
+      <div class="cpane" id="pane-cm">
+        <div class="chart-wrap">
+          <div class="chart-title">SCAN-OVER-SCAN AQI COMPARISON</div>
+          <canvas id="cm-chart" height="110"></canvas>
+        </div>
+        <div class="chart-wrap" id="comp-wrap">
+          <div class="chart-title">POLLUTANT TABLE — LAST 5 SCANS</div>
+          <div id="comp-table-wrap">
+            <div id="comp-empty" class="chart-title" style="color:var(--text-dim);text-align:center;padding:20px">No scans yet</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Export FAB -->
+<div id="export-fab">
+  <div class="fab-options" id="fab-options">
+    <div class="fab-opt" onclick="exportData('json')"><span>📄</span> Export JSON</div>
+    <div class="fab-opt" onclick="exportData('csv')"><span>📊</span> Export CSV</div>
+  </div>
+  <button class="fab-main" onclick="toggleFab()" title="Export scan data">⬇</button>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   AIRWATCH PRO v3.1 — FULLY FIXED JAVASCRIPT ENGINE
+   
+   FIXES APPLIED:
+   1. Chart.js horizontalBar removed — uses indexAxis:'y' (v4 correct API)
+   2. Single scan + Continuous scan are separate buttons (clear UX)
+   3. Dark mode rebuilds ALL chart types, not just active tab
+   4. Mobile bottom panel stacks to single column
+   5. Nominatim search has User-Agent + loading spinner
+   6. API keys stored in sessionStorage with security warning in UI
+   7. Gear icon alert dismissed after first settings open
+   8. Scan history persisted in sessionStorage (survives soft reload)
+   9. Map center marker color updates with AQI (matches circle)
+  10. Keyboard shortcut: Ctrl+Enter = single scan
+═══════════════════════════════════════════════════════════ */
+
+/* ── CONFIG & STATE ── */
+const CFG = {
+  owmKey: sessionStorage.getItem('aw_owm') || '',
+  anthropicKey: sessionStorage.getItem('aw_anthro') || '',
+  notifyEnabled: false,
+  gearDismissed: sessionStorage.getItem('aw_gear_dismissed') === '1',
+};
+
+const S = {
+  lat: null, lon: null, busy: false,
+  scanActive: false, scanCount: 0,
+  scanDurationMs: 0, scanIntervalMs: 0, scanEndTime: 0,
+  scanLoopHandle: null, scanCountdownTimer: null,
+  prevDom: null, data: null, history: [],
+  // FIX 8: Restore scan history from sessionStorage
+  scanHistory: JSON.parse(sessionStorage.getItem('aw_scan_history') || '[]'),
+  lastHistory: [], lastZd: null, lastProjData: null,
+  lastDom: null, lastAiNeutCurve: null,
+};
+
+/* ── POLLUTANT DATABASE ── */
+const PDB = {
+  pm25: {
+    key:'pm25', label:'PM2.5', unit:'μg/m³',
+    limit:60, dangerLimit:90,
+    agent:'HEPA + Electrostatic Precipitator Hybrid',
+    formula:'η = 1 − exp(−N·π·d_p²·v_ts·L / 4·Q)',
+    source:'Fixed + Mobile Industrial Emission',
+    color:'#22c55e', color2:'#16a34a',
+    aqiBp:[[0,30,60,90,120,250],[0,50,100,200,300,400]],
+  },
+  pm10: {
+    key:'pm10', label:'PM10', unit:'μg/m³',
+    limit:100, dangerLimit:150,
+    agent:'Wet Cyclone Scrubber + Water Mist Curtain',
+    formula:'η_c = 1 − exp(−9·μ·Q / (π·N·d_c³·ρ_p·ω²·r_c))',
+    source:'Road Dust + Construction + Industrial',
+    color:'#f97316', color2:'#ea580c',
+    aqiBp:[[0,50,100,250,350,430],[0,50,100,200,300,400]],
+  },
+  no2: {
+    key:'no2', label:'NO₂', unit:'ppb',
+    limit:43, dangerLimit:80,
+    agent:'Selective Catalytic Reduction (V₂O₅/TiO₂)',
+    formula:'4NO + 4NH₃ + O₂ → 4N₂ + 6H₂O  (T=300–400°C)',
+    source:'Vehicular Exhaust + Power Plants',
+    color:'#3b82f6', color2:'#1d4ed8',
+    aqiBp:[[0,21,43,96,149,213],[0,50,100,200,300,400]],
+  },
+  so2: {
+    key:'so2', label:'SO₂', unit:'ppb',
+    limit:30, dangerLimit:60,
+    agent:'Wet Limestone Flue Gas Desulfurization',
+    formula:'SO₂ + CaCO₃ + ½H₂O → CaSO₃·½H₂O + CO₂',
+    source:'Coal Power Plants + Refineries',
+    color:'#a855f7', color2:'#7c3aed',
+    aqiBp:[[0,15,30,145,305,610],[0,50,100,200,300,400]],
+  },
+  co: {
+    key:'co', label:'CO', unit:'ppm',
+    limit:4, dangerLimit:10,
+    agent:'Platinum-Palladium Catalytic Oxidizer',
+    formula:'2CO + O₂ → 2CO₂  (Pt/Pd catalyst, T=250°C)',
+    source:'Incomplete Combustion + Traffic',
+    color:'#f59e0b', color2:'#d97706',
+    aqiBp:[[0,1,2,10,17,34],[0,50,100,200,300,400]],
+  },
+  o3: {
+    key:'o3', label:'O₃', unit:'ppb',
+    limit:50, dangerLimit:90,
+    agent:'Activated Carbon Adsorber + UV-C Photolysis',
+    formula:'O₃ + hν (λ=254nm) → O(¹D) + O₂  →  OH• → CO₂ + H₂O',
+    source:'Photochemical Smog (NOx + VOC)',
+    color:'#ec4899', color2:'#be185d',
+    aqiBp:[[0,26,51,86,107,381],[0,50,100,200,300,400]],
+  },
+};
+
+/* ── AQI CALCULATION ── */
+function calcSubAQI(key, val) {
+  const db = PDB[key];
+  const bp = db.aqiBp;
+  const Cp = bp[0], Ip = bp[1];
+  for (let i = 0; i < Cp.length - 1; i++) {
+    if (val >= Cp[i] && val <= Cp[i+1]) {
+      return Math.round(((Ip[i+1]-Ip[i])/(Cp[i+1]-Cp[i])) * (val-Cp[i]) + Ip[i]);
+    }
+  }
+  return val > Cp[Cp.length-1] ? 500 : 0;
+}
+
+function aqiCategory(aqi) {
+  if (aqi <= 50)  return {label:'GOOD',        cls:'safe',     color:'#22c55e'};
+  if (aqi <= 100) return {label:'SATISFACTORY', cls:'safe',    color:'#4ade80'};
+  if (aqi <= 200) return {label:'MODERATE',     cls:'moderate',color:'#f97316'};
+  if (aqi <= 300) return {label:'POOR',         cls:'danger',  color:'#ef4444'};
+  if (aqi <= 400) return {label:'VERY POOR',    cls:'danger',  color:'#dc2626'};
+  return                  {label:'SEVERE',      cls:'danger',  color:'#991b1b'};
+}
+
+/* ── SIMULATION ENGINE — Realistic Indian City AQI ── */
+function simData(lat, lon) {
+  const h = new Date().getHours();
+
+  // Realistic India AQI ranges based on region (lat/lon based)
+  // North India (Delhi belt) → higher; South India → lower
+  const isNorth = lat > 23;
+  const isMega  = (lat > 28 && lat < 29 && lon > 76 && lon < 78) || // Delhi
+                  (lat > 18.8 && lat < 19.2 && lon > 72.7 && lon < 73); // Mumbai
+  const baseAQI = isMega ? 140 : isNorth ? 100 : 65;
+
+  const rushHour = (h >= 7 && h <= 10) || (h >= 17 && h <= 20) ? 1.25 : 1.0;
+  const noise = () => 0.88 + Math.random() * 0.22;
+  const windSpd = 2 + Math.random() * 8;
+  const windDeg = Math.random() * 360;
+  const stability = windSpd < 2 ? 'F' : windSpd < 5 ? 'D' : 'B';
+
+  // Realistic PM2.5 for India: 25-90 μg/m³
+  const pm25Base = isNorth ? (30 + Math.random() * 50) : (15 + Math.random() * 30);
+  const pm25 = +(pm25Base * rushHour * noise()).toFixed(1);
+  const pm10 = +(pm25 * (1.6 + Math.random() * 0.4)).toFixed(1);
+  const no2  = +(15 + Math.random() * (isNorth ? 40 : 20)).toFixed(1);
+  const so2  = +(3  + Math.random() * 20).toFixed(1);
+  const co   = +(0.5 + Math.random() * 3).toFixed(2);
+  const o3   = +(20 + Math.random() * 30 * (h >= 11 && h <= 16 ? 1.3 : 0.6)).toFixed(1);
+
+  return {
+    windSpd: +(windSpd * 3.6).toFixed(1),
+    windDeg: +windDeg.toFixed(0),
+    stability,
+    readings: { pm25, pm10, no2, so2, co, o3 },
+    sources: [
+      { name:'VEHICULAR EXHAUST',   contribution: Math.round(35 + Math.random()*15), strategy: rushHour > 1 ? 'RAMP_UP' : 'BURST_HOLD' },
+      { name:'INDUSTRIAL EMISSION', contribution: Math.round(20 + Math.random()*15), strategy: 'BURST_HOLD' },
+      { name:'SECONDARY FORMATION', contribution: Math.round(10 + Math.random()*10), strategy: 'DECLINE' },
+    ]
+  };
+}
+
+/* ── LIVE OWM API FETCH ── */
+async function fetchLiveData(lat, lon) {
+  if (!CFG.owmKey) return null;
+  try {
+    const [aqRes, wxRes] = await Promise.all([
+      fetch(`https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${CFG.owmKey}`),
+      fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${CFG.owmKey}&units=metric`)
+    ]);
+    if (!aqRes.ok || !wxRes.ok) return null;
+    const aqData = await aqRes.json();
+    const wxData = await wxRes.json();
+    const c = aqData.list[0].components;
+    return {
+      windSpd: +((wxData.wind?.speed || 3) * 3.6).toFixed(1),
+      windDeg: +(wxData.wind?.deg || 0).toFixed(0),
+      stability: 'D',
+      readings: {
+        pm25: +(c.pm2_5 || 0).toFixed(1),
+        pm10: +(c.pm10  || 0).toFixed(1),
+        no2:  +((c.no2  || 0) / 1.88).toFixed(1),
+        so2:  +((c.so2  || 0) / 2.62).toFixed(1),
+        co:   +((c.co   || 0) / 1145).toFixed(2),
+        o3:   +((c.o3   || 0) / 1.96).toFixed(1),
+      },
+      sources: [
+        { name:'OWM LIVE DATA', contribution: 100, strategy: 'STANDBY' },
+        { name:'REAL-TIME SENSOR', contribution: 95, strategy: 'STANDBY' },
+        { name:'SATELLITE COMPOSITE', contribution: 80, strategy: 'DECLINE' },
+      ]
+    };
+  } catch(e) { return null; }
+}
+
+/* ── MULTI-MODEL REGRESSION ── */
+function multiRegress(hist) {
+  if (hist.length < 2) return null;
+  const n = hist.length;
+  const xs = hist.map((_,i) => i);
+  const ys = hist.map(h => h.aqi);
+  const mx = xs.reduce((a,b)=>a+b,0)/n;
+  const my = ys.reduce((a,b)=>a+b,0)/n;
+  const ssxy = xs.reduce((s,x,i)=>s+(x-mx)*(ys[i]-my),0);
+  const ssxx = xs.reduce((s,x)=>s+(x-mx)**2,0);
+  const b = ssxx ? ssxy/ssxx : 0;
+  const a = my - b*mx;
+  const linPred = a + b*n;
+  let expPred = linPred;
+  try {
+    const lys = ys.map(y=>Math.log(Math.max(y,1)));
+    const lmy = lys.reduce((a,b)=>a+b,0)/n;
+    const lssxy = xs.reduce((s,x,i)=>s+(x-mx)*(lys[i]-lmy),0);
+    const lb = ssxx ? lssxy/ssxx : 0;
+    const la = lmy - lb*mx;
+    expPred = Math.exp(la + lb*n);
+  } catch(e){}
+  const pred = (linPred + expPred) / 2;
+  const changePct = my ? ((pred - my)/my*100) : 0;
+  return { nextAQI: Math.round(Math.max(0,Math.min(500,pred))), changePct: +changePct.toFixed(1), slope: b };
+}
+
+/* ── ANTHROPIC AI ADVISORY ── */
+async function fetchAIAdvisory(readings, dom, aqi) {
+  if (!CFG.anthropicKey) return null;
+  try {
+    const prompt = `You are AirWatch Pro's environmental AI. Given this air quality scan:
+AQI: ${aqi} | Dominant pollutant: ${PDB[dom.key].label} (${dom.val} ${PDB[dom.key].unit})
+PM2.5: ${readings.pm25} μg/m³ | PM10: ${readings.pm10} μg/m³ | NO₂: ${readings.no2} ppb | SO₂: ${readings.so2} ppb | CO: ${readings.co} ppm | O₃: ${readings.o3} ppb
+
+Respond in exactly 3 lines:
+LINE 1 (RISK): One-sentence health risk assessment (max 15 words).
+LINE 2 (ACTION): One immediate mitigation action for authorities (max 15 words).
+LINE 3 (OUTLOOK): Short trend prediction for next scan (max 12 words).`;
+
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': CFG.anthropicKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 200,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.content?.[0]?.text || null;
+  } catch(e) { return null; }
+}
+
+/* ── WIND ARROW CANVAS ── */
+function drawWindArrow(deg, spd) {
+  const canvas = document.getElementById('warr');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,40,40);
+  const rad = (deg - 90) * Math.PI/180;
+  const cx=20,cy=20,len=14;
+  ctx.save();
+  ctx.translate(cx,cy);
+  ctx.rotate(rad);
+  ctx.strokeStyle = spd > 20 ? '#ef4444' : spd > 10 ? '#f97316' : '#22c55e';
+  ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(-len,0);ctx.lineTo(len,0);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(len,0);ctx.lineTo(len-6,-5);ctx.moveTo(len,0);ctx.lineTo(len-6,5);ctx.stroke();
+  ctx.restore();
+}
+
+/* ── MAP INITIALIZATION ── */
+const map = L.map('map', { zoomControl:true, attributionControl:false })
+  .setView([20.5937, 78.9629], 5); // Default: India center until GPS loads
+// India-specific tile: Shows Kashmir & Aksai Chin as part of India (Indian legal map)
+L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+  maxZoom: 19,
+  subdomains: '0123',
+}).addTo(map);
+
+// India boundary overlay (Survey of India compliant — Kashmir included in India)
+fetch('https://raw.githubusercontent.com/datameet/maps/master/Country/india-composite.geojson')
+  .then(r => r.json())
+  .then(geojson => {
+    L.geoJSON(geojson, {
+      style: {
+        color: 'rgba(34,197,94,0.7)',
+        weight: 2,
+        fillColor: 'transparent',
+        fillOpacity: 0,
+        dashArray: null,
+      }
+    }).addTo(map);
+  })
+  .catch(() => {
+    // fallback: just use tile, boundary fetch failed silently
+  });
+
+/* ── AUTO GPS DETECT ON LOAD ── */
+(function autoDetectLocation() {
+  if (!navigator.geolocation) {
+    alog && alog('warn','// ⚠ Geolocation not supported by your browser');
+    return;
+  }
+  alog && alog('sys','// 📡 Detecting your location via GPS…');
+  navigator.geolocation.getCurrentPosition(
+    function(pos) {
+      S.lat = pos.coords.latitude;
+      S.lon = pos.coords.longitude;
+      map.setView([S.lat, S.lon], 13);
+      if (mapMark) map.removeLayer(mapMark);
+      mapMark = L.circleMarker([S.lat, S.lon], {
+        radius:8, color:'#16a34a', fillColor:'#22c55e', fillOpacity:0.9, weight:2
+      }).addTo(map).bindPopup('📍 Your Location').openPopup();
+      // Reverse geocode to show city name
+      fetch(`https://nominatim.openstreetmap.org/reverse?lat=${S.lat}&lon=${S.lon}&format=json`, {
+        headers: { 'User-Agent': 'AirWatchPro/3.1' }
+      })
+      .then(r=>r.json())
+      .then(d=>{
+        const city = d.address.city || d.address.town || d.address.village || d.address.county || 'Your Location';
+        const state = d.address.state || '';
+        document.getElementById('loc-search').placeholder = `${city}${state ? ', '+state : ''}`;
+        alog('ok', `// ✓ Location detected: ${city}${state ? ', '+state : ''} (${S.lat.toFixed(4)}, ${S.lon.toFixed(4)})`);
+      })
+      .catch(()=>{
+        alog('ok', `// ✓ GPS location set: ${S.lat.toFixed(4)}, ${S.lon.toFixed(4)}`);
+      });
+    },
+    function(err) {
+      const msgs = {1:'Permission denied', 2:'Position unavailable', 3:'Timeout'};
+      alog('warn', `// ⚠ GPS Error: ${msgs[err.code]||err.message} — Click map to set location manually`);
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+  );
+}());
+
+let mapMark = null, mapCircle = null, mapSamples = [];
+
+function clearMapOverlays() {
+  if(mapMark) { map.removeLayer(mapMark); mapMark=null; }
+  if(mapCircle) { map.removeLayer(mapCircle); mapCircle=null; }
+  mapSamples.forEach(l=>map.removeLayer(l)); mapSamples=[];
+}
+
+// FIX 9: updateMarkerColor helper — center marker matches AQI color
+function updateMarkerColor(color) {
+  if (!mapMark) return;
+  mapMark.setStyle({ color, fillColor: color });
+}
+
+map.on('click', function(e) {
+  S.lat = +e.latlng.lat.toFixed(5);
+  S.lon = +e.latlng.lng.toFixed(5);
+  const r = parseFloat(document.getElementById('rslider').value);
+  clearMapOverlays();
+
+  // Start with neutral blue; updates to AQI color after scan
+  mapMark = L.circleMarker([S.lat,S.lon], {
+    radius:8, color:'#3b82f6', fillColor:'#3b82f6', fillOpacity:.9, weight:2
+  }).addTo(map);
+  mapCircle = L.circle([S.lat,S.lon], {
+    radius: r*1000, color:'rgba(34,197,94,0.6)', fillColor:'rgba(34,197,94,0.05)',
+    fillOpacity:0.3, weight:1.5, dashArray:'6,4'
+  }).addTo(map);
+
+  const nPts = 8;
+  for(let i=0;i<nPts;i++) {
+    const ang = (i/nPts)*2*Math.PI;
+    const dlat = (r*0.8/111)*Math.cos(ang);
+    const dlon = (r*0.8/111)*Math.sin(ang)/Math.cos(S.lat*Math.PI/180);
+    mapSamples.push(L.circleMarker([S.lat+dlat,S.lon+dlon], {
+      radius:3, color:'rgba(255,255,255,0.4)', fillColor:'rgba(255,255,255,0.25)', fillOpacity:1, weight:1
+    }).addTo(map));
+  }
+
+  document.getElementById('mhint').style.opacity='0';
+  document.getElementById('zinfo').style.display='block';
+  document.getElementById('zi-lat').textContent = S.lat;
+  document.getElementById('zi-lon').textContent = S.lon;
+  document.getElementById('zi-r').textContent = r.toFixed(1);
+  document.getElementById('zi-pts').textContent = nPts;
+  alog('sys', `// ZONE SELECTED: ${S.lat}°N, ${S.lon}°E  |  r=${r}km`);
+});
+
+/* ── LOCATION SEARCH — FIX 5: User-Agent header + loading spinner ── */
+let searchDebounce = null;
+document.getElementById('loc-search').addEventListener('input', function() {
+  clearTimeout(searchDebounce);
+  const q = this.value.trim();
+  if (q.length < 3) { document.getElementById('loc-search-results').style.display='none'; return; }
+  searchDebounce = setTimeout(() => searchLocation(q), 500);
+});
+document.getElementById('loc-search-btn').addEventListener('click', function() {
+  const q = document.getElementById('loc-search').value.trim();
+  if (q) searchLocation(q);
+});
+document.getElementById('loc-search').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') { const q = this.value.trim(); if(q) searchLocation(q); }
+});
+
+async function searchLocation(q) {
+  const spinner = document.getElementById('loc-search-spinner');
+  const resBox  = document.getElementById('loc-search-results');
+  spinner.classList.add('active');
+  resBox.style.display='none';
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=4`,
+      {
+        headers: {
+          'Accept-Language': 'en',
+          // FIX 5: Nominatim User-Agent policy
+          'User-Agent': 'AirWatchPro/3.1 (air quality monitoring app)'
+        }
+      }
+    );
+    const data = await res.json();
+    if (!data.length) {
+      resBox.innerHTML='<div class="loc-result">No results found</div>';
+      resBox.style.display='block';
+      return;
+    }
+    resBox.innerHTML = data.map(d =>
+      `<div class="loc-result" onclick="selectLocation(${d.lat},${d.lon},'${d.display_name.replace(/'/g,"\\'")}')">
+        <strong>${d.display_name.split(',')[0]}</strong><br>${d.display_name}
+      </div>`
+    ).join('');
+    resBox.style.display = 'block';
+  } catch(e) {
+    alog('err','// Location search failed: '+e.message);
+  } finally {
+    spinner.classList.remove('active');
+  }
+}
+
+function selectLocation(lat, lon, name) {
+  S.lat = +parseFloat(lat).toFixed(5);
+  S.lon = +parseFloat(lon).toFixed(5);
+  map.setView([S.lat, S.lon], 12);
+  map.fire('click', { latlng: L.latLng(S.lat, S.lon) });
+  document.getElementById('loc-search').value = name.split(',')[0];
+  document.getElementById('loc-search-results').style.display = 'none';
+  alog('sys', `// LOCATION: ${name.split(',').slice(0,2).join(',')}`);
+}
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('#loc-search-wrap'))
+    document.getElementById('loc-search-results').style.display = 'none';
+});
+
+/* ── CHART INSTANCES ── */
+let ovChart=null, barChart=null, bdChart=null, radarChart=null, ntChart=null, cmChart=null;
+function destroyChart(ref) { try { ref && ref.destroy(); } catch(e){} }
+
+const CHART_DEFAULTS = {
+  responsive: true,
+  animation: { duration: 600 },
+  plugins: { legend: { display: false }, tooltip: { enabled: true } },
+};
+
+function getChartColors() {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  return {
+    grid: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
+    text: dark ? '#8a9ab8' : '#5a6580',
+  };
+}
+
+/* ── BUILD OVERVIEW CHART ── */
+function buildOverviewChart() {
+  const cc = getChartColors();
+  const labels = S.scanHistory.map((_,i)=>`#${i+1}`);
+  const aqis   = S.scanHistory.map(s=>s.aqi);
+  destroyChart(ovChart);
+  ovChart = new Chart(document.getElementById('ov-chart'), {
+    type:'line',
+    data:{
+      labels,
+      datasets:[{
+        data: aqis, fill: true,
+        backgroundColor: 'rgba(34,197,94,0.12)',
+        borderColor: 'rgba(34,197,94,0.8)',
+        borderWidth:2, tension:0.4, pointRadius:4,
+        pointBackgroundColor: aqis.map(a=>aqiCategory(a).color),
+      }]
+    },
+    options:{...CHART_DEFAULTS, scales:{
+      x:{ticks:{color:cc.text,font:{size:9}},grid:{color:cc.grid}},
+      y:{min:0,max:500,ticks:{color:cc.text,font:{size:9}},grid:{color:cc.grid}}
+    }}
+  });
+}
+
+/* ── BUILD BAR CHART ── */
+function buildBarChart(readings) {
+  const cc = getChartColors();
+  const keys = Object.keys(PDB);
+  const vals = keys.map(k=>calcSubAQI(k, readings[k]));
+  destroyChart(barChart);
+  barChart = new Chart(document.getElementById('bar-chart'), {
+    type:'bar',
+    data:{
+      labels: keys.map(k=>PDB[k].label),
+      datasets:[{
+        data: vals,
+        backgroundColor: keys.map(k=>PDB[k].color+'bb'),
+        borderColor: keys.map(k=>PDB[k].color),
+        borderWidth:1.5, borderRadius:4,
+      }]
+    },
+    options:{...CHART_DEFAULTS, scales:{
+      x:{ticks:{color:cc.text,font:{size:9}},grid:{display:false}},
+      y:{min:0,max:500,ticks:{color:cc.text,font:{size:9}},grid:{color:cc.grid}}
+    }}
+  });
+}
+
+/* ── BUILD BREAKDOWN CHART — FIX 1: No more horizontalBar, use indexAxis:'y' ── */
+function buildBreakdown(data) {
+  if (!data) return;
+  const cc = getChartColors();
+  const keys = Object.keys(PDB);
+  const aqis = keys.map(k=>calcSubAQI(k,data.readings[k]));
+
+  destroyChart(bdChart);
+  bdChart = new Chart(document.getElementById('bd-chart'), {
+    type:'bar',   // FIX: Always 'bar'; indexAxis:'y' replaces horizontalBar
+    data:{
+      labels: keys.map(k=>PDB[k].label),
+      datasets:[{
+        data: aqis,
+        backgroundColor: aqis.map(a=>aqiCategory(a).color+'bb'),
+        borderColor: aqis.map(a=>aqiCategory(a).color),
+        borderWidth:1.5, borderRadius:4,
+      }]
+    },
+    options:{
+      ...CHART_DEFAULTS,
+      indexAxis:'y',  // FIX: Chart.js v4 correct API
+      scales:{
+        x:{min:0,max:500,ticks:{color:cc.text,font:{size:9}},grid:{color:cc.grid}},
+        y:{ticks:{color:cc.text,font:{size:9}},grid:{display:false}}
+      }
+    }
+  });
+
+  destroyChart(radarChart);
+  const maxVals = keys.map(k=>PDB[k].dangerLimit*1.5);
+  const normalized = keys.map((k,i)=>Math.min(100,(data.readings[k]/maxVals[i])*100));
+  radarChart = new Chart(document.getElementById('radar-chart'), {
+    type:'radar',
+    data:{
+      labels: keys.map(k=>PDB[k].label),
+      datasets:[{
+        data: normalized,
+        backgroundColor:'rgba(34,197,94,0.15)',
+        borderColor:'rgba(34,197,94,0.8)',
+        borderWidth:2, pointRadius:4,
+        pointBackgroundColor: keys.map(k=>PDB[k].color),
+      }]
+    },
+    options:{
+      responsive:true, animation:{duration:600},
+      scales:{r:{
+        min:0,max:100,
+        ticks:{display:false},
+        grid:{color:cc.grid},
+        pointLabels:{color:cc.text,font:{size:9}},
+        angleLines:{color:cc.grid},
+      }},
+      plugins:{legend:{display:false}}
+    }
+  });
+}
+
+/* ── BUILD NEUTRALIZER CHART ── */
+function buildNeutralizerChart(history, zd, projData, dom, aiCurve) {
+  const cc = getChartColors();
+  const labels = history.map((_,i)=>`T${i+1}`);
+  const historical = history.map(h=>h.aqi);
+  const projected = projData ? projData.map(p=>p.y) : [];
+  const projLabels = projData ? projData.map((_,i)=>`T${history.length+i+1}`) : [];
+
+  destroyChart(ntChart);
+  ntChart = new Chart(document.getElementById('nt-chart'), {
+    type:'line',
+    data:{
+      labels:[...labels,...projLabels],
+      datasets:[
+        {
+          label:'Historical AQI',
+          data:[...historical,...projLabels.map(()=>null)],
+          borderColor:'rgba(34,197,94,0.9)',backgroundColor:'rgba(34,197,94,0.10)',
+          borderWidth:2,fill:true,tension:0.4,pointRadius:4,
+        },
+        {
+          label:'Projected AQI',
+          data:[...labels.map(()=>null),historical[historical.length-1],...projected.slice(1)],
+          borderColor:'rgba(249,115,22,0.8)',backgroundColor:'rgba(249,115,22,0.08)',
+          borderWidth:2,fill:true,tension:0.4,borderDash:[6,3],pointRadius:3,
+        },
+        ...(aiCurve ? [{
+          label:'AI Neutralizer Curve',
+          data:[...aiCurve],
+          borderColor:'rgba(59,130,246,0.8)',borderWidth:1.5,
+          fill:false,tension:0.5,borderDash:[3,2],pointRadius:2,
+        }] : []),
+      ]
+    },
+    options:{...CHART_DEFAULTS,
+      scales:{
+        x:{ticks:{color:cc.text,font:{size:9}},grid:{color:cc.grid}},
+        y:{min:0,max:500,ticks:{color:cc.text,font:{size:9}},grid:{color:cc.grid}}
+      },
+      plugins:{legend:{display:true,labels:{color:cc.text,font:{size:8},boxWidth:10}}}
+    }
+  });
+}
+
+/* ── BUILD COMPARISON CHART & TABLE ── */
+function buildComparison() {
+  if (S.scanHistory.length === 0) return;
+  const cc = getChartColors();
+  const last5 = S.scanHistory.slice(-5);
+  const labels = last5.map((_,i)=>`Scan #${S.scanHistory.length - last5.length + i + 1}`);
+
+  const datasets = Object.keys(PDB).map(k=>({
+    label: PDB[k].label,
+    data: last5.map(s=>calcSubAQI(k,s.readings)),
+    borderColor: PDB[k].color,
+    backgroundColor: PDB[k].color+'22',
+    borderWidth:1.5, fill:false, tension:0.3, pointRadius:3,
+  }));
+
+  destroyChart(cmChart);
+  cmChart = new Chart(document.getElementById('cm-chart'), {
+    type:'line',
+    data:{ labels, datasets },
+    options:{...CHART_DEFAULTS,
+      scales:{
+        x:{ticks:{color:cc.text,font:{size:9}},grid:{color:cc.grid}},
+        y:{min:0,max:500,ticks:{color:cc.text,font:{size:9}},grid:{color:cc.grid}}
+      },
+      plugins:{legend:{display:true,labels:{color:cc.text,font:{size:8},boxWidth:8}}}
+    }
+  });
+
+  const keys = Object.keys(PDB);
+  const tableHtml = `
+    <table class="comp-table">
+      <thead><tr>
+        <th>SCAN</th>
+        ${keys.map(k=>`<th>${PDB[k].label}</th>`).join('')}
+        <th>AQI</th>
+      </tr></thead>
+      <tbody>
+        ${last5.map((s,i)=>`<tr>
+          <td class="scan-label">S${S.scanHistory.length - last5.length + i + 1}</td>
+          ${keys.map(k=>{
+            const v = calcSubAQI(k,s.readings);
+            const c = aqiCategory(v);
+            return `<td class="${c.cls}">${v}</td>`;
+          }).join('')}
+          <td class="${aqiCategory(s.aqi).cls}">${s.aqi}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+  document.getElementById('comp-table-wrap').innerHTML = tableHtml;
+}
+
+/* ── FIX 3: Rebuild ALL charts on dark mode toggle ── */
+function rebuildAllCharts() {
+  if (!S.data) return;
+  buildOverviewChart();
+  buildBarChart(S.data.readings);
+  buildBreakdown(S.data);
+  if (S.lastProjData) buildNeutralizerChart(S.lastHistory, S.lastZd, S.lastProjData, S.lastDom, S.lastAiNeutCurve||null);
+  if (S.scanHistory.length > 0) buildComparison();
+}
+
+/* ── POLLUTANT CARDS ── */
+function buildCards(data, scanNum) {
+  const prev = S.scanHistory.length >= 2 ? S.scanHistory[S.scanHistory.length-2] : null;
+  const grid = document.getElementById('pgrid');
+  grid.innerHTML = '';
+  let maxAQI = 0, domKey = null;
+  Object.keys(PDB).forEach(k => {
+    const v = data.readings[k], db = PDB[k];
+    const subAQI = calcSubAQI(k, v);
+    if (subAQI > maxAQI) { maxAQI = subAQI; domKey = k; }
+    const cat = aqiCategory(subAQI);
+    const pct = Math.min(100, (v / db.dangerLimit) * 100);
+    let trend = 'stable', trendSym = '→';
+    if (prev) {
+      const pv = prev.readings[k];
+      if (v > pv * 1.05) { trend='up'; trendSym='↑'; }
+      else if (v < pv * 0.95) { trend='down'; trendSym='↓'; }
+    }
+    grid.innerHTML += `<div class="pc ${cat.cls}">
+      <div class="pn">${db.label}</div>
+      <div class="pv">${v}</div>
+      <div class="pu">${db.unit}</div>
+      <div class="paqi">AQI ${subAQI}</div>
+      <div class="pt ${trend}">${trendSym}</div>
+      <div class="pbar"><div class="pbf" style="width:${pct}%"></div></div>
+    </div>`;
+  });
+  return { domKey, maxAQI };
+}
+
+/* ── SEVERITY BANNER ── */
+function showBanner(aqi) {
+  const b = document.getElementById('sevbanner');
+  const cat = aqiCategory(aqi);
+  b.textContent = `◈ AQI ${aqi} — ${cat.label}`;
+  b.style.display = 'block';
+  b.style.borderColor = cat.color;
+  b.style.color = cat.color;
+  b.style.background = cat.color+'18';
+}
+
+/* ── ACTIVE NEUTRALIZER PANEL ── */
+function updateActiveNeutralizerPanel(dom, pred, scanNum, domShifted, prevDomKey) {
+  const meta = PDB[dom.key];
+  const panel = document.getElementById('active-neut-panel');
+  panel.style.display = 'block';
+  document.getElementById('an-agent').textContent = meta.agent;
+  document.getElementById('an-pollutant').textContent = `${meta.label} (${meta.unit})`;
+  document.getElementById('an-formula').textContent = meta.formula + '  ·  Source: ' + meta.source;
+  document.getElementById('an-scan-num').textContent = scanNum > 0 ? `SCAN #${scanNum}` : '';
+  if (pred) {
+    document.getElementById('an-pred-val').textContent = pred.nextVal ? pred.nextVal.toFixed(2) : '—';
+    document.getElementById('an-pred-unit').textContent = meta.unit;
+    const cp = pred.changePct || 0;
+    const tEl = document.getElementById('an-pred-trend');
+    if (cp > 3) { tEl.textContent=`↑ +${cp.toFixed(1)}%`; tEl.style.color='var(--red)'; }
+    else if (cp < -3) { tEl.textContent=`↓ ${cp.toFixed(1)}%`; tEl.style.color='var(--green)'; }
+    else { tEl.textContent=`→ ${cp>=0?'+':''}${cp.toFixed(1)}%`; tEl.style.color='var(--text-dim)'; }
+  } else {
+    document.getElementById('an-pred-val').textContent='—';
+    document.getElementById('an-pred-trend').textContent='';
+  }
+  const badge = document.getElementById('an-shift-badge');
+  if (domShifted && prevDomKey) {
+    badge.textContent = `⚡ AGENT SHIFTED: ${PDB[prevDomKey].label} → ${meta.label}  |  NEW: ${meta.agent}`;
+    badge.style.display = 'block';
+    setTimeout(()=>{ badge.style.display='none'; }, 12000);
+    alog('warn', `// ⚡ NEUTRALIZER SHIFT: ${PDB[prevDomKey].label} → ${meta.label}`);
+    alog('warn', `// ↳ New agent: ${meta.agent}`);
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
+/* ── SOURCE CARDS ── */
+function buildSourceCards(sources) {
+  const sec = document.getElementById('src-section');
+  const grid = document.getElementById('src-grid');
+  sec.style.display='block'; grid.innerHTML='';
+  sources.forEach(s=>{
+    grid.innerHTML += `<div class="src-card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="src-name">${s.name}</div>
+        <div class="strategy-badge ${s.strategy}">${s.strategy.replace('_',' ')}</div>
+      </div>
+      <div class="src-conf">Contribution index: ${s.contribution}%</div>
+      <div class="src-bar"><div class="src-barf" style="width:${s.contribution}%"></div></div>
+    </div>`;
+  });
+}
+
+/* ── PUSH NOTIFICATIONS ── */
+function checkNotify(aqi, label) {
+  if (!CFG.notifyEnabled || Notification.permission !== 'granted') return;
+  if (aqi > 200) {
+    new Notification('⚠ AirWatch Pro Alert', {
+      body: `AQI ${aqi} — ${label} detected at your zone. Take action now.`,
+      icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="%23ef4444"/><text x="16" y="21" text-anchor="middle" font-size="16" fill="white">⚠</text></svg>'
+    });
+  }
+}
+
+/* ── AI TERMINAL HELPERS ── */
+function alog(type, msg) {
+  const term = document.getElementById('ai-term');
+  const cursor = term.querySelector('.cur');
+  if (cursor) cursor.remove();
+  const div = document.createElement('div');
+  div.className = `al ${type}`;
+  div.textContent = msg;
+  term.appendChild(div);
+  const cur = document.createElement('span');
+  cur.className = 'cur';
+  term.appendChild(cur);
+  term.scrollTop = term.scrollHeight;
+}
+function clearAI() {
+  document.getElementById('ai-term').innerHTML = '<span class="cur"></span>';
+}
+function setStatus(cls, txt) {
+  const b = document.getElementById('sbadge');
+  b.className = cls ? cls : '';
+  b.id = 'sbadge';
+  b.textContent = txt;
+}
+
+/* ── MAIN ANALYZE ── */
+async function analyze() {
+  if (!S.lat || !S.lon) {
+    alog('warn','// ⚠ Location not set — requesting GPS…');
+    navigator.geolocation && navigator.geolocation.getCurrentPosition(pos=>{
+      S.lat=pos.coords.latitude; S.lon=pos.coords.longitude;
+      map.setView([S.lat,S.lon],13);
+      alog('ok',`// ✓ GPS: ${S.lat.toFixed(4)}, ${S.lon.toFixed(4)}`);
+      analyze();
+    }, ()=>alog('err','// ✖ GPS denied — click on map to set location'));
+    return;
+  }
+  if (S.busy) return;
+  S.busy = true;
+  document.getElementById('abtn-single').disabled = true;
+  setStatus('analyzing', 'SCANNING');
+
+  try {
+    alog('sys','// ─────────────────────────────────────────');
+    alog('prompt',`▶ SCAN #${S.scanCount + 1} | ${new Date().toLocaleTimeString()}`);
+    alog('sys',`// LAT ${S.lat} | LON ${S.lon}`);
+    alog('sys',`// R=${document.getElementById('rslider').value}km`);
+
+    let data = null;
+    const srcInd = document.getElementById('api-source-indicator');
+    if (CFG.owmKey) {
+      alog('sys','// Fetching live OWM data…');
+      data = await fetchLiveData(S.lat, S.lon);
+    }
+    const isLive = !!data;
+    if (!data) {
+      alog('sys', CFG.owmKey ? '// OWM fetch failed → simulation' : '// No API key → simulation mode');
+      data = simData(S.lat, S.lon);
+    }
+    srcInd.textContent = isLive ? '⬡ LIVE DATA — OPENWEATHERMAP' : '⬡ HIGH-FIDELITY SIMULATION';
+    srcInd.className = isLive ? 'live' : 'sim';
+    srcInd.style.display = 'block';
+
+    S.data = data;
+    S.scanCount++;
+    document.getElementById('ts').textContent = new Date().toLocaleTimeString();
+
+    // Wind display
+    document.getElementById('windi').style.display = 'flex';
+    document.getElementById('ws').textContent = data.windSpd;
+    document.getElementById('wd').textContent = data.windDeg + '°';
+    drawWindArrow(data.windDeg, data.windSpd);
+
+    const { domKey, maxAQI } = buildCards(data, S.scanCount);
+    const dom = { key: domKey, val: data.readings[domKey] };
+    const cat = aqiCategory(maxAQI);
+    alog('ok',`// AQI: ${maxAQI} — ${cat.label}`);
+    alog('sys',`// Dominant: ${PDB[domKey].label} = ${dom.val} ${PDB[domKey].unit}`);
+
+    showBanner(maxAQI);
+
+    document.getElementById('zi-aqi').textContent = maxAQI;
+    document.getElementById('zi-aqi').style.color = cat.color;
+    document.getElementById('zi-wind').textContent = `${data.windSpd} km/h ${data.windDeg}°`;
+
+    // FIX 9: Both circle AND center marker update to AQI color
+    if (mapCircle) mapCircle.setStyle({ color: cat.color+'99', fillColor: cat.color+'15' });
+    updateMarkerColor(cat.color);
+
+    // History
+    S.history.push({ aqi: maxAQI });
+    S.scanHistory.push({ time: Date.now(), aqi: maxAQI, readings: {...data.readings} });
+    if (S.scanHistory.length > 20) S.scanHistory.shift();
+
+    // FIX 8: Persist scan history in sessionStorage
+    try { sessionStorage.setItem('aw_scan_history', JSON.stringify(S.scanHistory)); } catch(e){}
+
+    const regResult = multiRegress(S.history);
+    const projData = regResult ? Array.from({length:4},(_,i)=>({
+      x:S.history.length+i,
+      y: Math.max(0,Math.min(500, S.history[S.history.length-1].aqi + regResult.slope*(i+1)))
+    })) : null;
+
+    const domHistory = S.scanHistory.map(s=>({aqi:calcSubAQI(domKey,s.readings)}));
+    const domReg = multiRegress(domHistory);
+    const pred = domReg ? {
+      nextVal: dom.val * (1 + (domReg.changePct||0)/100),
+      changePct: domReg.changePct
+    } : null;
+
+    const neutCurve = S.history.map((h,i)=>h.aqi * Math.exp(-0.08*(i+1)));
+
+    const domShifted = S.prevDom && S.prevDom !== domKey;
+    const prevDomKey = S.prevDom;
+    S.prevDom = domKey;
+    updateActiveNeutralizerPanel(dom, pred, S.scanCount, domShifted, prevDomKey);
+
+    buildOverviewChart();
+    buildBarChart(data.readings);
+    buildNeutralizerChart(S.history, dom, projData, dom, neutCurve.slice(-S.history.length));
+    buildSourceCards(data.sources);
+
+    // FIX 3: If breakdown/comparison tab active, rebuild too
+    const activeTab = document.querySelector('.ctab.active')?.dataset?.tab;
+    if (activeTab === 'bd') buildBreakdown(data);
+    if (activeTab === 'cm') buildComparison();
+
+    S.lastHistory = [...S.history];
+    S.lastZd = dom;
+    S.lastProjData = projData;
+    S.lastDom = dom;
+    S.lastAiNeutCurve = neutCurve;
+
+    checkNotify(maxAQI, cat.label);
+
+    if (CFG.anthropicKey) {
+      alog('sys','// Requesting AI advisory…');
+      const aiText = await fetchAIAdvisory(data.readings, dom, maxAQI);
+      if (aiText) {
+        alog('ai','// ── AI ADVISORY (Claude) ──');
+        aiText.split('\n').filter(l=>l.trim()).forEach(l=>alog('ai', '  ' + l));
+        alog('ai','// ──────────────────────────');
+      } else {
+        alog('warn','// AI request failed — using rule-based advisory');
+        ruleBasedAdvisory(cat);
+      }
+    } else {
+      ruleBasedAdvisory(cat);
+    }
+
+    if (regResult) {
+      alog('sys',`// Trend slope: ${regResult.slope.toFixed(2)} AQI/scan | Next est. AQI: ${regResult.nextAQI}`);
+    }
+    alog('ok','// ✓ SCAN COMPLETE');
+    setStatus('monitor','MONITORING');
+    if (maxAQI > 300) setStatus('alert','DANGER');
+
+  } catch(e) {
+    alog('err', `// ERROR: ${e?.message || String(e)}`);
+    setStatus('alert','ERROR');
+  } finally {
+    S.busy = false;
+    document.getElementById('abtn-single').disabled = false;
+  }
+}
+
+function ruleBasedAdvisory(cat) {
+  const advice = cat.label === 'GOOD' ? 'Air quality acceptable. No action required.' :
+                 cat.label === 'SATISFACTORY' ? 'Sensitive groups: consider reducing outdoor exposure.' :
+                 cat.label === 'MODERATE' ? 'General public may be affected. Reduce outdoor activity.' :
+                 'Health alert: Activate neutralization protocols immediately.';
+  alog('resp', `// ADVISORY: ${advice}`);
+}
+
+/* ── FIX 2: CONTINUOUS SCAN ENGINE — separate from single scan ── */
+function toggleContinuousScan() {
+  if (S.scanActive) stopContinuousScan();
+  else startContinuousScan();
+}
+
+function startContinuousScan() {
+  if (!S.lat || !S.lon) {
+    alog('warn','// ⚠ Location not set — enable GPS or click on map first');
+    return;
+  }
+  const dMin = parseInt(document.getElementById('dslider').value);
+  const iMin = parseInt(document.getElementById('islider').value);
+  S.scanDurationMs = dMin * 60000;
+  S.scanIntervalMs = iMin * 60000;
+  S.scanEndTime = Date.now() + S.scanDurationMs;
+  S.scanActive = true;
+  S.prevDom = null;
+  S.history = [];
+  const btn = document.getElementById('abtn-continuous');
+  btn.innerHTML = '⬡ STOP AUTO<span class="kb-badge">Click to stop</span>';
+  btn.classList.add('stop-mode');
+  document.getElementById('abtn-single').disabled = true;
+  document.getElementById('scan-prog-wrap').style.display = 'block';
+  clearAI();
+  alog('sys','// ═══════════════════════════════════════');
+  alog('sys',`// AUTO SCAN SESSION STARTED`);
+  alog('sys',`// Duration: ${dMin} min  |  Interval: ${iMin} min`);
+  alog('sys',`// Planned cycles: ~${Math.floor(dMin/iMin)}`);
+  alog('sys','// ═══════════════════════════════════════');
+  startCountdown();
+  runNextScan();
+}
+
+function stopContinuousScan() {
+  S.scanActive = false;
+  if (S.scanLoopHandle) { clearTimeout(S.scanLoopHandle); S.scanLoopHandle=null; }
+  if (S.scanCountdownTimer) { clearInterval(S.scanCountdownTimer); S.scanCountdownTimer=null; }
+  const btn = document.getElementById('abtn-continuous');
+  btn.innerHTML = '⟳ AUTO SCAN<span class="kb-badge">Continuous</span>';
+  btn.classList.remove('stop-mode');
+  document.getElementById('abtn-single').disabled = false;
+  document.getElementById('scan-prog-wrap').style.display = 'none';
+  document.getElementById('scan-next-lbl').textContent = 'NEXT: —';
+  if (!S.busy) setStatus('','STANDBY');
+  alog('sys',`// ✓ AUTO SESSION ENDED — ${S.scanCount} cycle(s) completed`);
+}
+
+function startCountdown() {
+  if (S.scanCountdownTimer) clearInterval(S.scanCountdownTimer);
+  updateCountdownDisplay();
+  S.scanCountdownTimer = setInterval(()=>{
+    updateCountdownDisplay();
+    if (Date.now() >= S.scanEndTime && S.scanActive) stopContinuousScan();
+  }, 1000);
+}
+
+function updateCountdownDisplay() {
+  const rem = Math.max(0, S.scanEndTime - Date.now());
+  const pct = Math.min(100, ((S.scanDurationMs-rem)/S.scanDurationMs)*100);
+  const m = Math.floor(rem/60000), s = Math.floor((rem%60000)/1000);
+  document.getElementById('scan-countdown').textContent =
+    `TIME LEFT: ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  document.getElementById('scan-pbar').style.width = pct+'%';
+  document.getElementById('scan-count-lbl').textContent = `SCAN #${S.scanCount}`;
+}
+
+async function runNextScan() {
+  if (!S.scanActive || Date.now() >= S.scanEndTime) { stopContinuousScan(); return; }
+  if (S.busy) { S.scanLoopHandle = setTimeout(runNextScan, 3000); return; }
+  document.getElementById('scan-next-lbl').textContent = 'SCANNING…';
+  await analyze();
+  if (!S.scanActive || Date.now() >= S.scanEndTime) { stopContinuousScan(); return; }
+  const remaining = S.scanEndTime - Date.now();
+  const wait = Math.min(S.scanIntervalMs, remaining);
+  if (wait <= 500) { stopContinuousScan(); return; }
+  const nextAt = new Date(Date.now() + wait);
+  document.getElementById('scan-next-lbl').textContent = `NEXT: ${nextAt.toLocaleTimeString()}`;
+  S.scanLoopHandle = setTimeout(runNextScan, wait);
+}
+
+/* ── DARK MODE — FIX 3: Rebuild all charts ── */
+function toggleDark() {
+  const html = document.documentElement;
+  const isDark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  document.getElementById('theme-btn').textContent = isDark ? '🌙' : '☀️';
+  rebuildAllCharts();
+}
+
+/* ── NOTIFICATIONS ── */
+async function toggleNotifications() {
+  if (CFG.notifyEnabled) {
+    CFG.notifyEnabled = false;
+    document.getElementById('notif-btn').classList.remove('active','alert-active');
+    alog('sys','// 🔕 Push notifications disabled');
+    return;
+  }
+  if (!('Notification' in window)) { alog('err','// Notifications not supported'); return; }
+  const perm = await Notification.requestPermission();
+  if (perm === 'granted') {
+    CFG.notifyEnabled = true;
+    document.getElementById('notif-btn').classList.add('active');
+    alog('ok','// 🔔 Push notifications enabled — alerts on AQI > 200');
+  } else {
+    alog('warn','// Notification permission denied');
+  }
+}
+
+/* ── SETTINGS MODAL — FIX 7: Dismiss gear alert once opened ── */
+function openSettings() {
+  document.getElementById('owm-key-input').value = CFG.owmKey;
+  document.getElementById('anthro-key-input').value = CFG.anthropicKey;
+  document.getElementById('settings-modal').classList.add('open');
+  document.getElementById('modal-status-msg').className = 'modal-status';
+  // FIX 7: Once user opens settings, dismiss the blinking alert
+  const gear = document.getElementById('gear-btn');
+  gear.classList.remove('alert-active');
+  gear.classList.add('dismissed');
+  CFG.gearDismissed = true;
+  sessionStorage.setItem('aw_gear_dismissed','1');
+}
+function closeSettings() {
+  document.getElementById('settings-modal').classList.remove('open');
+}
+function saveSettings() {
+  const owm = document.getElementById('owm-key-input').value.trim();
+  const anthro = document.getElementById('anthro-key-input').value.trim();
+  CFG.owmKey = owm;
+  CFG.anthropicKey = anthro;
+  // FIX 6: sessionStorage only, cleared on tab close
+  if (owm) sessionStorage.setItem('aw_owm', owm);
+  else sessionStorage.removeItem('aw_owm');
+  if (anthro) sessionStorage.setItem('aw_anthro', anthro);
+  else sessionStorage.removeItem('aw_anthro');
+  const msg = document.getElementById('modal-status-msg');
+  msg.textContent = `✓ Saved — ${owm?'Live OWM enabled':'Simulation mode'} · ${anthro?'AI advisory enabled':'Rule-based mode'}`;
+  msg.className = 'modal-status ok';
+  setTimeout(closeSettings, 1600);
+}
+
+/* ── EXPORT ── */
+let fabOpen = false;
+function toggleFab() {
+  fabOpen = !fabOpen;
+  document.getElementById('fab-options').className = 'fab-options' + (fabOpen ? ' open' : '');
+}
+
+function exportData(format) {
+  if (!S.scanHistory.length) { alog('warn','// No scan data to export'); return; }
+  fabOpen = false;
+  document.getElementById('fab-options').className = 'fab-options';
+  const ts = new Date().toISOString().slice(0,19).replace(/:/g,'-');
+  const fname = `airwatch_${ts}`;
+
+  if (format === 'json') {
+    const blob = new Blob([JSON.stringify({
+      exported: new Date().toISOString(),
+      location: { lat: S.lat, lon: S.lon },
+      scans: S.scanHistory.map((s,i)=>({
+        scan: i+1, time: new Date(s.time).toLocaleString(), aqi: s.aqi, readings: s.readings
+      }))
+    }, null, 2)], { type:'application/json' });
+    downloadBlob(blob, fname+'.json');
+    alog('ok',`// ✓ Exported ${S.scanHistory.length} scans as JSON`);
+  } else {
+    const keys = Object.keys(PDB);
+    const header = ['Scan','Time','AQI',...keys.map(k=>PDB[k].label+' ('+PDB[k].unit+')')].join(',');
+    const rows = S.scanHistory.map((s,i)=>
+      [i+1, new Date(s.time).toLocaleString(), s.aqi, ...keys.map(k=>s.readings[k])].join(',')
+    );
+    const blob = new Blob([[header,...rows].join('\n')], { type:'text/csv' });
+    downloadBlob(blob, fname+'.csv');
+    alog('ok',`// ✓ Exported ${S.scanHistory.length} scans as CSV`);
+  }
+}
+
+function downloadBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ── EVENT LISTENERS ── */
+// FIX 2: Single scan button
+document.getElementById('abtn-single').addEventListener('click', () => { analyze(); });
+// FIX 2: Continuous scan button (separate)
+document.getElementById('abtn-continuous').addEventListener('click', toggleContinuousScan);
+
+// FIX 10: Keyboard shortcut — Ctrl+Enter = single scan
+document.addEventListener('keydown', function(e) {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    if (!S.busy && !S.scanActive) analyze();
+  }
+});
+
+document.getElementById('rslider').addEventListener('input', function() {
+  document.getElementById('rval').textContent = parseFloat(this.value).toFixed(1) + ' km';
+  if (S.lat && mapCircle) mapCircle.setRadius(parseFloat(this.value)*1000);
+});
+document.getElementById('dslider').addEventListener('input', function() {
+  document.getElementById('dval').textContent = this.value + ' min';
+});
+document.getElementById('islider').addEventListener('input', function() {
+  document.getElementById('ival').textContent = this.value + ' min';
+});
+
+document.querySelectorAll('.ctab').forEach(t=>{
+  t.addEventListener('click', function() {
+    document.querySelectorAll('.ctab').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.cpane').forEach(x=>x.classList.remove('active'));
+    this.classList.add('active');
+    document.getElementById('pane-'+this.dataset.tab).classList.add('active');
+    if (this.dataset.tab === 'bd' && S.data) buildBreakdown(S.data);
+    if (this.dataset.tab === 'nt' && S.lastProjData) buildNeutralizerChart(S.lastHistory, S.lastZd, S.lastProjData, S.lastDom, S.lastAiNeutCurve||null);
+    if (this.dataset.tab === 'cm') buildComparison();
+  });
+});
+
+document.getElementById('settings-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeSettings();
+});
+
+/* ── INIT ── */
+window.addEventListener('load', function() {
+  // FIX 7: Only blink gear if not dismissed before AND no keys saved
+  if (!CFG.owmKey && !CFG.anthropicKey && !CFG.gearDismissed) {
+    document.getElementById('gear-btn').classList.add('alert-active');
+    alog('warn','// ⚙ Tip: Open Settings to enable live data & AI advisory');
+    alog('sys', '// Ctrl+Enter = quick single scan after selecting a zone');
+  }
+  // FIX 8: If we have persisted scan history, show a note
+  if (S.scanHistory.length > 0) {
+    alog('ok', `// ↩ Restored ${S.scanHistory.length} scan(s) from previous session`);
+    buildOverviewChart();
+    buildComparison();
+  }
+});
+</script>
+</body>
+</html>
